@@ -35,6 +35,9 @@ Every model automatically includes locked system properties managed by Schemor:
   - `yaml`: Saves documents as `.yaml`.
   - `md`: Saves documents as `.md` with YAML frontmatter; automatically ensures a `body` (`string`) property exists on the schema.
 - **Format Conversion**: Changing an existing model's storage format converts all existing documents in that directory to the new file extension and removes the old files.
+- **Renaming or Deleting a Table**:
+  - **Table Rename**: Renaming a model renames `/<old-model>/` to `/<new-model>/`, renames `<new-model>.schema.json`, updates the schema's `title`, and updates any `"x-schemor-ref": "<old-model>"` across all other table schemas in the project.
+  - **Table Deletion**: Blocked by default if any other table's schema contains an `x-schemor-ref` pointing to the table, unless the user explicitly confirms removing the referencing schema properties and deleting the table directory.
 
 ## Custom Property Types & Constraints
 

@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "body": {
+      "default": "",
+      "description": "UI layout, interaction flows, and wireframe specification in Markdown.",
+      "type": "string"
+    },
+    "created_by": {
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "created_on": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "mode": {
+      "default": "global",
+      "enum": [
+        "global",
+        "schema-definition",
+        "data-entry",
+        "modal-dialog"
+      ],
+      "type": "string"
+    },
+    "modified_by": {
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "modified_on": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "related_features": {
+      "description": "Features surfaced in this UI view.",
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-schemor-ref": "features"
+    },
+    "rendered_by_components": {
+      "description": "Architectural components responsible for rendering or backing this view.",
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-schemor-ref": "components"
+    },
+    "status": {
+      "default": "draft",
+      "enum": [
+        "draft",
+        "planned",
+        "in-progress",
+        "completed"
+      ],
+      "type": "string",
+      "x-schemor-shared": "status"
+    },
+    "title": {
+      "minLength": 1,
+      "type": "string",
+      "x-schemor-system": true
+    }
+  },
+  "required": [
+    "body",
+    "created_by",
+    "created_on",
+    "id",
+    "mode",
+    "modified_by",
+    "modified_on",
+    "related_features",
+    "rendered_by_components",
+    "status",
+    "title"
+  ],
+  "title": "views",
+  "type": "object",
+  "x-schemor-format": "md"
+}
+

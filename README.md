@@ -114,6 +114,9 @@ All relational patterns (`1:1`, `1:n`, `n:n`) are built from two simple primitiv
 
 ## Dogfooded Documentation (`docs/`)
 
-Schemor dogfoods its own data format in `docs/` (`docs/schemor.json`):
-- **Features (`docs/features/`)**: Feature specifications stored as Markdown documents with YAML frontmatter conforming to [features.schema.json](file:///c:/Hobbies/Apps/schemor/docs/features/features.schema.json).
-- **Architecture Decision Records (`docs/decisions/`)**: ADR documents recording key design decisions and linking to the features they govern via [decisions.schema.json](file:///c:/Hobbies/Apps/schemor/docs/decisions/decisions.schema.json).
+Schemor dogfoods its own relational data format in `docs/` ([schemor.json](file:///c:/Hobbies/Apps/schemor/docs/schemor.json)) across five interconnected tables:
+- **Features (`docs/features/`)**: High-level user-facing capabilities conforming to [features.schema.json](file:///c:/Hobbies/Apps/schemor/docs/features/features.schema.json).
+- **Requirements (`docs/requirements/`)**: Granular, testable behavioral rules and edge cases linked to their parent feature via [requirements.schema.json](file:///c:/Hobbies/Apps/schemor/docs/requirements/requirements.schema.json).
+- **Components (`docs/components/`)**: Rust backend and SolidJS frontend architectural modules linked to the features they implement via [components.schema.json](file:///c:/Hobbies/Apps/schemor/docs/components/components.schema.json).
+- **Views (`docs/views/`)**: UI screen layouts and user interaction flows linked to features and backing components via [views.schema.json](file:///c:/Hobbies/Apps/schemor/docs/views/views.schema.json).
+- **Decisions (`docs/decisions/`)**: Architecture Decision Records (ADRs) recording key design decisions and linking to the features they govern via [decisions.schema.json](file:///c:/Hobbies/Apps/schemor/docs/decisions/decisions.schema.json).

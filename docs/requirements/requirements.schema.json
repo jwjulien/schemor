@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "body": {
+      "default": "",
+      "description": "Testable requirement specification and acceptance criteria in Markdown.",
+      "type": "string"
+    },
+    "category": {
+      "default": "data-integrity",
+      "enum": [
+        "data-integrity",
+        "migration",
+        "validation",
+        "serialization",
+        "ui-behavior"
+      ],
+      "type": "string"
+    },
+    "created_by": {
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "created_on": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "feature_id": {
+      "description": "Parent feature that this granular requirement belongs to.",
+      "format": "uuid",
+      "type": "string",
+      "x-schemor-ref": "features"
+    },
+    "id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "modified_by": {
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "modified_on": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "priority": {
+      "default": "high",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "type": "string",
+      "x-schemor-shared": "priority"
+    },
+    "status": {
+      "default": "draft",
+      "enum": [
+        "draft",
+        "planned",
+        "in-progress",
+        "completed"
+      ],
+      "type": "string",
+      "x-schemor-shared": "status"
+    },
+    "title": {
+      "minLength": 1,
+      "type": "string",
+      "x-schemor-system": true
+    }
+  },
+  "required": [
+    "body",
+    "category",
+    "created_by",
+    "created_on",
+    "feature_id",
+    "id",
+    "modified_by",
+    "modified_on",
+    "priority",
+    "status",
+    "title"
+  ],
+  "title": "requirements",
+  "type": "object",
+  "x-schemor-format": "md"
+}
+

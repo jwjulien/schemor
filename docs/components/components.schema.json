@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "body": {
+      "default": "",
+      "description": "Detailed architectural specification, responsibilities, and interfaces for the component.",
+      "type": "string"
+    },
+    "created_by": {
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "created_on": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "depends_on_components": {
+      "description": "Other architectural components that this component depends on.",
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-schemor-ref": "components"
+    },
+    "id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "implements_features": {
+      "description": "Features in the 'features' table implemented by this component.",
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-schemor-ref": "features"
+    },
+    "layer": {
+      "default": "rust-backend",
+      "enum": [
+        "rust-backend",
+        "solid-frontend",
+        "shared-ipc"
+      ],
+      "type": "string"
+    },
+    "modified_by": {
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "modified_on": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string",
+      "x-schemor-system": true
+    },
+    "status": {
+      "default": "draft",
+      "enum": [
+        "draft",
+        "planned",
+        "in-progress",
+        "completed"
+      ],
+      "type": "string",
+      "x-schemor-shared": "status"
+    },
+    "title": {
+      "minLength": 1,
+      "type": "string",
+      "x-schemor-system": true
+    }
+  },
+  "required": [
+    "body",
+    "created_by",
+    "created_on",
+    "depends_on_components",
+    "id",
+    "implements_features",
+    "layer",
+    "modified_by",
+    "modified_on",
+    "status",
+    "title"
+  ],
+  "title": "components",
+  "type": "object",
+  "x-schemor-format": "md"
+}
+
