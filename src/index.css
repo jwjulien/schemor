@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@layer base {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.4);
+  }
+}
+
+/* Rich Markdown Prose Styling */
+.schemor-prose {
+  color: #e2e8f0;
+  line-height: 1.7;
+  font-size: 0.95rem;
+}
+.schemor-prose h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-top: 0.25rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.8);
+}
+.schemor-prose h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #f1f5f9;
+  margin-top: 1.6rem;
+  margin-bottom: 0.75rem;
+}
+.schemor-prose h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.schemor-prose p {
+  margin-bottom: 0.9rem;
+}
+.schemor-prose ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+.schemor-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+.schemor-prose li {
+  margin-bottom: 0.3rem;
+}
+.schemor-prose code {
+  background: rgba(30, 41, 59, 0.9);
+  color: #a5b4fc;
+  padding: 0.15rem 0.38rem;
+  border-radius: 0.3rem;
+  font-size: 0.85em;
+  border: 1px solid rgba(71, 85, 105, 0.45);
+}
+.schemor-prose pre {
+  background: #0f172a;
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  border-radius: 0.5rem;
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  margin-bottom: 1.1rem;
+}
+.schemor-prose pre code {
+  background: transparent;
+  color: #e2e8f0;
+  padding: 0;
+  border: none;
+  font-size: 0.85rem;
+}
+.schemor-prose blockquote {
+  border-left: 3px solid #6366f1;
+  background: rgba(30, 41, 59, 0.45);
+  padding: 0.65rem 1rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  margin-bottom: 1rem;
+  color: #cbd5e1;
+}
+.schemor-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1.2rem;
+  font-size: 0.88rem;
+}
+.schemor-prose th,
+.schemor-prose td {
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.schemor-prose th {
+  background: rgba(30, 41, 59, 0.8);
+  color: #f8fafc;
+  font-weight: 600;
+}
+.schemor-prose img {
+  max-width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(71, 85, 105, 0.6);
+  margin: 0.75rem 0;
+}
+.schemor-prose hr {
+  border-color: rgba(51, 65, 85, 0.8);
+  margin: 1.5rem 0;
+}
+
