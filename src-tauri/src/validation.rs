@@ -34,6 +34,7 @@ pub fn scan_project(project_root: &Path) -> Result<ProjectSnapshot, String> {
     let config = load_project_config(project_root)?;
 
     let mut model_dirs: Vec<String> = Vec::new();
+    let mut stranded_issues: Vec<ValidationIssue> = Vec::new();
     let entries = fs::read_dir(project_root)
         .map_err(|e| format!("Failed to read project root: {}", e))?;
 
@@ -45,12 +46,49 @@ pub fn scan_project(project_root: &Path) -> Result<ProjectSnapshot, String> {
                     let schema_file = path.join(format!("{}.schema.json", name));
                     if schema_file.exists() {
                         model_dirs.push(name.to_string());
+                    } else if let Ok(sub_entries) = fs::read_dir(&path) {
+                        // Check for stranded document files in a directory without `<name>.schema.json`
+                        // (e.g., left behind after a cross-branch table rename)
+                        for sub in sub_entries.flatten() {
+                            let sp = sub.path();
+                            if sp.is_file() {
+                                let Some(fname) = sp.file_name().and_then(|n| n.to_str()) else {
+                                    continue;
+                                };
+                                let ext = sp
+                                    .extension()
+                                    .and_then(|e| e.to_str())
+                                    .unwrap_or("")
+                                    .to_ascii_lowercase();
+                                if matches!(ext.as_str(), "json" | "yaml" | "yml" | "md" | "markdown")
+                                    && !fname.ends_with(".schema.json")
+                                    && !fname.ends_with(".uischema.json")
+                                {
+                                    stranded_issues.push(ValidationIssue {
+                                        id: format!("{}::{}::stranded_table_file", name, fname),
+                                        model: name.to_string(),
+                                        filename: fname.to_string(),
+                                        doc_id: None,
+                                        doc_title: Some(fname.to_string()),
+                                        property: None,
+                                        category: ViolationCategory::ExternalFileDrift,
+                                        message: format!(
+                                            "Stranded document '{}' in directory '{}' which has no {}.schema.json.",
+                                            fname, name, name
+                                        ),
+                                        target_model: None,
+                                        dangling_uuid: None,
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
     model_dirs.sort();
+    stranded_issues.sort_by(|a, b| a.id.cmp(&b.id));
 
     let mut tables: Vec<TableInfo> = Vec::new();
     // Track all seen UUIDs across the project to detect duplicate IDs
@@ -381,7 +419,7 @@ pub fn scan_project(project_root: &Path) -> Result<ProjectSnapshot, String> {
     }
 
     // Attach `referenced_by` and compute error counts
-    let mut all_issues = Vec::new();
+    let mut all_issues = stranded_issues;
     let mut all_orphans = Vec::new();
 
     for table in &mut tables {
@@ -816,6 +854,7 @@ pub fn adopt_and_normalize_document(
     filename: &str,
     author: &str,
 ) -> Result<String, String> {
+    let _ = crate::git_merge::resolve_git_conflicts_in_project(project_root);
     let snapshot = scan_project(project_root)?;
     let table = snapshot
         .tables
@@ -927,9 +966,19 @@ pub fn adopt_and_normalize_document(
         );
     }
 
-    // 4. Populate defaults for missing properties from schema
+    // 4. Migrate any cross-branch renamed properties (`x-schemor-renamed-from`) and populate defaults for missing properties from schema
     if let Some(props) = table.schema.get("properties").and_then(|p| p.as_object()) {
         for (prop_key, prop_def) in props {
+            if let Some(old_key) = prop_def
+                .get("x-schemor-renamed-from")
+                .and_then(|v| v.as_str())
+            {
+                if let Some(old_val) = map.remove(old_key) {
+                    if !map.contains_key(prop_key) {
+                        map.insert(prop_key.clone(), old_val);
+                    }
+                }
+            }
             if !map.contains_key(prop_key) {
                 if let Some(def_val) = prop_def.get("default") {
                     map.insert(prop_key.clone(), def_val.clone());
@@ -960,8 +1009,134 @@ pub fn adopt_and_normalize_document(
     Ok(new_filename)
 }
 
-/// Normalizes all documents in the project that have ExternalFileDrift, DuplicateId, SlugMismatch, or UnsortedKeys issues.
+/// Normalizes all documents in the project that have Git conflict markers, ExternalFileDrift, DuplicateId, SlugMismatch, or UnsortedKeys issues,
+/// rescues stranded files from cross-branch table/title renames, and populates missing required schema defaults across all tables.
 pub fn adopt_and_normalize_all(project_root: &Path, author: &str) -> Result<usize, String> {
+    let merge_report = crate::git_merge::resolve_git_conflicts_in_project(project_root)?;
+    let mut count = merge_report.resolved_files.len();
+
+    // 1. Rescue stranded files left in `<old_model>/` after a cross-branch table rename (`x-schemor-renamed-from`)
+    if let Ok(entries) = fs::read_dir(project_root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let Some(model_name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let schema_path = path.join(format!("{}.schema.json", model_name));
+            if !schema_path.exists() {
+                continue;
+            }
+            if let Ok(raw) = fs::read_to_string(&schema_path) {
+                if let Ok(schema_val) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(old_model) = schema_val
+                        .get("x-schemor-renamed-from")
+                        .and_then(|v| v.as_str())
+                    {
+                        let old_dir = project_root.join(old_model);
+                        let old_schema = old_dir.join(format!("{}.schema.json", old_model));
+                        if old_dir.exists() && old_dir.is_dir() && !old_schema.exists() {
+                            if let Ok(old_entries) = fs::read_dir(&old_dir) {
+                                for old_entry in old_entries.flatten() {
+                                    let old_file = old_entry.path();
+                                    if old_file.is_file() {
+                                        if let Some(fname) =
+                                            old_file.file_name().and_then(|n| n.to_str())
+                                        {
+                                            let dest = path.join(fname);
+                                            if !dest.exists() {
+                                                let _ = fs::rename(&old_file, &dest);
+                                                count += 1;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            let _ = fs::remove_dir(&old_dir);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Reconcile cross-branch document title renames where both `old-slug.<ext>` and `new-slug.<ext>`
+    // exist in the same table with the exact same UUID `id` and `created_on`, and each filename matches its own title slug.
+    let pre_snap = scan_project(project_root)?;
+    for table in &pre_snap.tables {
+        let mut by_id: HashMap<String, Vec<&DocumentRecord>> = HashMap::new();
+        for doc in &table.documents {
+            if !doc.id.is_empty() {
+                by_id.entry(doc.id.clone()).or_default().push(doc);
+            }
+        }
+        for (_id, group) in by_id {
+            if group.len() == 2 {
+                let d0 = group[0];
+                let d1 = group[1];
+                let c0 = d0
+                    .data
+                    .get("created_on")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let c1 = d1
+                    .data
+                    .get("created_on")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let both_match_own_slug = d0.filename == d0.expected_filename
+                    && d1.filename == d1.expected_filename
+                    && d0.title != d1.title;
+
+                if !c0.is_empty() && c0 == c1 && both_match_own_slug {
+                    // Determine which document has the newer `modified_on` timestamp (or keep `d1` if equal)
+                    let m0 = d0
+                        .data
+                        .get("modified_on")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let m1 = d1
+                        .data
+                        .get("modified_on")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let (older, newer) = if m0 > m1 { (d1, d0) } else { (d0, d1) };
+
+                    let (mut merged_obj, _) = crate::git_merge::merge_json_objects_3way(
+                        None,
+                        &newer.data,
+                        &older.data,
+                        "",
+                    );
+                    if let Some(map) = merged_obj.as_object_mut() {
+                        map.insert("title".to_string(), Value::String(newer.title.clone()));
+                    }
+                    let serialized = serialize_document(&merged_obj, &table.format)?;
+                    let newer_path = project_root.join(&table.name).join(&newer.filename);
+                    let older_path = project_root.join(&table.name).join(&older.filename);
+                    fs::write(&newer_path, serialized)
+                        .map_err(|e| format!("Failed to write merged renamed doc: {}", e))?;
+                    let _ = fs::remove_file(&older_path);
+                    let _ = std::process::Command::new("git")
+                        .current_dir(project_root)
+                        .args([
+                            "rm",
+                            "-f",
+                            &format!("{}/{}", table.name, older.filename),
+                        ])
+                        .output();
+                    let _ = std::process::Command::new("git")
+                        .current_dir(project_root)
+                        .args(["add", &format!("{}/{}", table.name, newer.filename)])
+                        .output();
+                    count += 1;
+                }
+            }
+        }
+    }
+
     let snapshot = scan_project(project_root)?;
     let mut targets: BTreeMap<(String, String), ()> = BTreeMap::new();
 
@@ -972,12 +1147,12 @@ pub fn adopt_and_normalize_all(project_root: &Path, author: &str) -> Result<usiz
                 | ViolationCategory::DuplicateId
                 | ViolationCategory::SlugMismatch
                 | ViolationCategory::UnsortedKeys
+                | ViolationCategory::Schema
         ) {
             targets.insert((issue.model.clone(), issue.filename.clone()), ());
         }
     }
 
-    let mut count = 0usize;
     for (model, filename) in targets.keys() {
         let path = project_root.join(model).join(filename);
         if path.exists() {

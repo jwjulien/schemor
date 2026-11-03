@@ -205,6 +205,23 @@ pub fn save_table_schema(
     };
 
     ensure_system_fields_in_schema(&mut new_schema, model);
+
+    // Record property renames (`x-schemor-renamed-from`) in the schema so cross-branch documents can auto-migrate
+    if let Some(props) = new_schema.get_mut("properties").and_then(|p| p.as_object_mut()) {
+        for op in migrations {
+            if let PropertyMigrationOp::RenameProperty { from, to } = op {
+                if from != to {
+                    if let Some(target_prop) = props.get_mut(to).and_then(|v| v.as_object_mut()) {
+                        target_prop.insert(
+                            "x-schemor-renamed-from".to_string(),
+                            Value::String(from.clone()),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     let new_format = new_schema
         .get("x-schemor-format")
         .and_then(|v| v.as_str())
@@ -352,6 +369,12 @@ pub fn rename_table(project_root: &Path, old_model: &str, new_model: &str) -> Re
         let mut schema: Value = serde_json::from_str(&raw)
             .map_err(|e| format!("Invalid schema JSON: {}", e))?;
         ensure_system_fields_in_schema(&mut schema, &clean_new);
+        if let Some(root_obj) = schema.as_object_mut() {
+            root_obj.insert(
+                "x-schemor-renamed-from".to_string(),
+                Value::String(old_model.to_string()),
+            );
+        }
         write_sorted_json_file(&new_schema_path, &schema)?;
         let _ = fs::remove_file(&old_schema_path);
     }

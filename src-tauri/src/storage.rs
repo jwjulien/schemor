@@ -125,6 +125,12 @@ pub fn format_extension(format: &str) -> &'static str {
 pub fn read_document_file(path: &Path) -> Result<(Value, bool), String> {
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+    if crate::git_merge::has_git_conflict_markers(&raw) {
+        return Err(format!(
+            "Git merge conflict markers detected in {} (can be structurally auto-merged via Adopt & Normalize).",
+            path.display()
+        ));
+    }
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

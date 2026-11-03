@@ -40,19 +40,25 @@ export function ValidationDrawer(props: ValidationDrawerProps) {
   >({});
 
   const adoptableIssues = createMemo(() =>
-    props.snapshot.issues.filter((i) =>
-      [
-        "external-file-drift",
-        "duplicate-id",
-        "slug-mismatch",
-        "unsorted-keys",
-      ].includes(i.category)
+    props.snapshot.issues.filter(
+      (i) =>
+        [
+          "external-file-drift",
+          "duplicate-id",
+          "slug-mismatch",
+          "unsorted-keys",
+        ].includes(i.category) ||
+        (i.category === "parse-error" &&
+          i.message.includes("Git merge conflict markers"))
     )
   );
 
   const schemaIssues = createMemo(() =>
     props.snapshot.issues.filter(
-      (i) => i.category === "schema" || i.category === "parse-error"
+      (i) =>
+        i.category === "schema" ||
+        (i.category === "parse-error" &&
+          !i.message.includes("Git merge conflict markers"))
     )
   );
 

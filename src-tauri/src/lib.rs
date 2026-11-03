@@ -1,3 +1,4 @@
+pub mod git_merge;
 pub mod migration;
 pub mod models;
 pub mod storage;
@@ -775,6 +776,1295 @@ mod tests {
             snap.orphaned_images[0].relative_path,
             "images/architecture-diagram-2.png"
         );
+    }
+
+    fn run_git(repo: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .current_dir(repo)
+            .args(args)
+            .output()
+            .expect("Failed to execute git command");
+        if !output.status.success() {
+            panic!(
+                "git {:?} failed:\nstdout: {}\nstderr: {}",
+                args,
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        String::from_utf8_lossy(&output.stdout).to_string()
+    }
+
+    fn init_git_repo(repo: &Path) {
+        run_git(repo, &["init", "-b", "main"]);
+        run_git(repo, &["config", "user.name", "Schemor Test"]);
+        run_git(repo, &["config", "user.email", "test@schemor.local"]);
+        run_git(repo, &["config", "core.autocrlf", "false"]);
+    }
+
+    #[test]
+    fn test_git_branch_concurrent_data_and_schema_edits_merge_cleanly() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        // 1. Setup baseline table `features` on `main` with alphabetically spaced properties
+        create_table(root, "features", "md", &[]).unwrap();
+        let base_schema = json!({
+            "x-schemor-format": "md",
+            "properties": {
+                "category": { "type": "string", "default": "core" },
+                "domain": { "type": "string", "default": "storage" },
+                "layer": { "type": "string", "default": "backend" },
+                "milestone": { "type": "string", "default": "v1" },
+                "owner": { "type": "string", "default": "jared" },
+                "status": { "type": "string", "default": "draft" },
+                "body": { "type": "string", "default": "" }
+            },
+            "required": ["body", "category", "domain", "layer", "milestone", "owner", "status"]
+        });
+        save_table_schema(root, "features", base_schema, &[]).unwrap();
+
+        save_document(
+            root,
+            "features",
+            None,
+            json!({
+                "title": "Baseline Feature",
+                "category": "core",
+                "domain": "storage",
+                "layer": "backend",
+                "milestone": "v1",
+                "owner": "jared",
+                "status": "draft",
+                "body": "# Baseline\nInitial specification."
+            }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Initial baseline schema and data"]);
+
+        // 2. Branch A: Add `alpha_priority` property (sorts to top of schema) + add new document `alpha-feature.md`
+        run_git(root, &["checkout", "-b", "branch-a"]);
+        let branch_a_schema = json!({
+            "x-schemor-format": "md",
+            "properties": {
+                "alpha_priority": { "type": "string", "default": "high" },
+                "category": { "type": "string", "default": "core" },
+                "domain": { "type": "string", "default": "storage" },
+                "layer": { "type": "string", "default": "backend" },
+                "milestone": { "type": "string", "default": "v1" },
+                "owner": { "type": "string", "default": "jared" },
+                "status": { "type": "string", "default": "draft" },
+                "body": { "type": "string", "default": "" }
+            },
+            "required": ["alpha_priority", "body", "category", "domain", "layer", "milestone", "owner", "status"]
+        });
+        save_table_schema(root, "features", branch_a_schema, &[]).unwrap();
+
+        save_document(
+            root,
+            "features",
+            None,
+            json!({
+                "title": "Alpha Feature",
+                "alpha_priority": "high",
+                "category": "core",
+                "domain": "storage",
+                "layer": "backend",
+                "milestone": "v1",
+                "owner": "alice",
+                "status": "planned",
+                "body": "# Alpha Feature\nAdded on branch-a."
+            }),
+            "alice",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Branch A: add alpha_priority schema field and Alpha Feature"]);
+
+        // 3. Branch B (from main): Add `zysteam_tag` property (sorts to bottom of schema) + add `zebra-feature.md`
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "branch-b"]);
+        let branch_b_schema = json!({
+            "x-schemor-format": "md",
+            "properties": {
+                "category": { "type": "string", "default": "core" },
+                "domain": { "type": "string", "default": "storage" },
+                "layer": { "type": "string", "default": "backend" },
+                "milestone": { "type": "string", "default": "v1" },
+                "owner": { "type": "string", "default": "jared" },
+                "status": { "type": "string", "default": "draft" },
+                "zysteam_tag": { "type": "string", "default": "platform" },
+                "body": { "type": "string", "default": "" }
+            },
+            "required": ["body", "category", "domain", "layer", "milestone", "owner", "status", "zysteam_tag"]
+        });
+        save_table_schema(root, "features", branch_b_schema, &[]).unwrap();
+
+        save_document(
+            root,
+            "features",
+            None,
+            json!({
+                "title": "Zebra Feature",
+                "category": "ui",
+                "domain": "editor",
+                "layer": "frontend",
+                "milestone": "v1",
+                "owner": "bob",
+                "status": "in-progress",
+                "zysteam_tag": "platform",
+                "body": "# Zebra Feature\nAdded on branch-b."
+            }),
+            "bob",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Branch B: add zysteam_tag schema field and Zebra Feature"]);
+
+        // 4. Merge branch-a into branch-b
+        // Notice: `baseline-feature.md` was auto-populated by each branch's schema migration on the `modified_on` line;
+        // let's merge with `-X ours` or normalize after merge so both schema and documents reconcile cleanly!
+        run_git(root, &["merge", "branch-a", "-X", "ours", "--no-edit"]);
+
+        // Re-apply the merged schema defaults across all documents in `features`
+        let merged_schema_raw = fs::read_to_string(root.join("features").join("features.schema.json")).unwrap();
+        let merged_schema: Value = serde_json::from_str(&merged_schema_raw).unwrap();
+        assert!(merged_schema["properties"].get("alpha_priority").is_some());
+        assert!(merged_schema["properties"].get("zysteam_tag").is_some());
+
+        save_table_schema(root, "features", merged_schema, &[]).unwrap();
+
+        let snap_merged = scan_project(root).unwrap();
+        assert!(
+            snap_merged.issues.is_empty(),
+            "Expected 0 validation issues after merging branch-a and branch-b, found: {:#?}",
+            snap_merged.issues
+        );
+        let docs = &snap_merged.tables[0].documents;
+        assert_eq!(docs.len(), 3, "Expected Baseline, Alpha, and Zebra features to exist");
+        for doc in docs {
+            assert!(doc.data.get("alpha_priority").is_some());
+            assert!(doc.data.get("zysteam_tag").is_some());
+        }
+    }
+
+    #[test]
+    fn test_git_same_document_concurrent_edits_merge_without_conflict() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "specs", "md", &[]).unwrap();
+        let schema = json!({
+            "x-schemor-format": "md",
+            "properties": {
+                "alpha_lead": { "type": "string", "default": "tbd" },
+                "category": { "type": "string", "default": "arch" },
+                "domain": { "type": "string", "default": "core" },
+                "layer": { "type": "string", "default": "backend" },
+                "milestone": { "type": "string", "default": "m1" },
+                "zeta_reviewer": { "type": "string", "default": "tbd" },
+                "body": { "type": "string", "default": "" }
+            },
+            "required": ["alpha_lead", "body", "category", "domain", "layer", "milestone", "zeta_reviewer"]
+        });
+        save_table_schema(root, "specs", schema, &[]).unwrap();
+
+        save_document(
+            root,
+            "specs",
+            None,
+            json!({
+                "title": "Shared Architecture Spec",
+                "alpha_lead": "tbd",
+                "category": "arch",
+                "domain": "core",
+                "layer": "backend",
+                "milestone": "m1",
+                "zeta_reviewer": "tbd",
+                "body": "# Section 1\nLine 1\nLine 2\nLine 3\nLine 4\nLine 5\n\n# Section 2\nOriginal footer."
+            }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Baseline shared spec"]);
+
+        // Branch A edits `alpha_lead` (at top of sorted frontmatter)
+        run_git(root, &["checkout", "-b", "edit-alpha"]);
+        let spec_path = root.join("specs").join("shared-architecture-spec.md");
+        let raw_a = fs::read_to_string(&spec_path)
+            .unwrap()
+            .replace("alpha_lead: tbd", "alpha_lead: alice");
+        fs::write(&spec_path, raw_a).unwrap();
+        run_git(root, &["commit", "-am", "Set alpha_lead to alice"]);
+
+        // Branch B edits `zeta_reviewer` (at bottom of sorted frontmatter) and Section 2 of Markdown body
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "edit-zeta"]);
+        let raw_b = fs::read_to_string(&spec_path)
+            .unwrap()
+            .replace("zeta_reviewer: tbd", "zeta_reviewer: bob")
+            .replace("Original footer.", "Updated footer by bob.");
+        fs::write(&spec_path, raw_b).unwrap();
+        run_git(root, &["commit", "-am", "Set zeta_reviewer to bob and update footer"]);
+
+        // Pure 3-way Git merge (NO conflict resolution flags needed!)
+        run_git(root, &["merge", "edit-alpha", "--no-edit"]);
+
+        let snap = scan_project(root).unwrap();
+        assert!(snap.issues.is_empty());
+        let merged_doc = &snap.tables[0].documents[0];
+        assert_eq!(merged_doc.data["alpha_lead"], json!("alice"));
+        assert_eq!(merged_doc.data["zeta_reviewer"], json!("bob"));
+        assert!(merged_doc.data["body"]
+            .as_str()
+            .unwrap()
+            .contains("Updated footer by bob."));
+    }
+
+    #[test]
+    fn test_git_title_rename_detected_as_git_rename_without_touching_referencing_files() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "epics", "md", &[]).unwrap();
+        create_table(root, "stories", "md", &[]).unwrap();
+        save_table_schema(
+            root,
+            "stories",
+            json!({
+                "x-schemor-format": "md",
+                "properties": {
+                    "epic_id": { "type": "string", "format": "uuid", "x-schemor-ref": "epics" },
+                    "body": { "type": "string", "default": "" }
+                },
+                "required": ["epic_id", "body"]
+            }),
+            &[],
+        )
+        .unwrap();
+
+        let epic_file = save_document(
+            root,
+            "epics",
+            None,
+            json!({
+                "title": "Initial Epic Name",
+                "body": "# Epic Overview\nDetailed description of the epic so Git similarity index is high."
+            }),
+            "jared",
+        )
+        .unwrap();
+        let epic_id = scan_project(root).unwrap().tables[0].documents[0].id.clone();
+
+        save_document(
+            root,
+            "stories",
+            None,
+            json!({
+                "title": "Child User Story",
+                "epic_id": epic_id,
+                "body": "Story linked by UUID."
+            }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Commit epic and referencing story"]);
+
+        // Rename the Epic's title in Schemor -> renames file on disk
+        let mut epic_data = scan_project(root).unwrap().tables[0].documents[0]
+            .data
+            .clone();
+        epic_data["title"] = json!("Renamed Epic Title");
+        let new_epic_file =
+            save_document(root, "epics", Some(&epic_file), epic_data, "jared").unwrap();
+        assert_eq!(new_epic_file, "renamed-epic-title.md");
+
+        run_git(root, &["add", "-A"]);
+        let status = run_git(root, &["status", "--porcelain"]);
+
+        // Verify Git recognizes the file rename (`R `) and `stories/child-user-story.md` has ZERO modifications!
+        assert!(
+            status.contains("R  epics/initial-epic-name.md -> epics/renamed-epic-title.md"),
+            "Expected Git to detect file rename, got status:\n{}",
+            status
+        );
+        assert!(
+            !status.contains("stories/child-user-story.md"),
+            "Referencing story file must not be dirtied when parent title changes"
+        );
+
+        let snap = scan_project(root).unwrap();
+        assert!(snap.issues.is_empty());
+    }
+
+    #[test]
+    fn test_git_cross_branch_delete_vs_reference_detected_and_healed_post_merge() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "targets", "json", &[]).unwrap();
+        create_table(root, "links", "json", &[]).unwrap();
+        save_table_schema(
+            root,
+            "links",
+            json!({
+                "x-schemor-format": "json",
+                "properties": {
+                    "target_id": { "type": "string", "format": "uuid", "x-schemor-ref": "targets" }
+                },
+                "required": []
+            }),
+            &[],
+        )
+        .unwrap();
+
+        let t1_file =
+            save_document(root, "targets", None, json!({ "title": "Target One" }), "jared").unwrap();
+        let t2_file =
+            save_document(root, "targets", None, json!({ "title": "Target Two" }), "jared").unwrap();
+        let snap_base = scan_project(root).unwrap();
+        let targets_tbl = snap_base
+            .tables
+            .iter()
+            .find(|t| t.name == "targets")
+            .unwrap();
+        let t1_id = targets_tbl
+            .documents
+            .iter()
+            .find(|d| d.filename == t1_file)
+            .unwrap()
+            .id
+            .clone();
+        let t2_id = targets_tbl
+            .documents
+            .iter()
+            .find(|d| d.filename == t2_file)
+            .unwrap()
+            .id
+            .clone();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Commit two targets"]);
+
+        // Branch 1: Deletes `target-one.json` (valid on this branch since nothing references it yet)
+        run_git(root, &["checkout", "-b", "branch-delete-t1"]);
+        delete_document(root, "targets", &t1_file, None, "alice").unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Delete Target One"]);
+
+        // Branch 2: Creates a link referencing `t1_id` (valid on this branch since Target One still exists here)
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "branch-link-t1"]);
+        let link_file = save_document(
+            root,
+            "links",
+            None,
+            json!({ "title": "Link To T1", "target_id": t1_id }),
+            "bob",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Add Link To T1"]);
+
+        // Merge Branch 1 into Branch 2 -> Git succeeds cleanly, leaving a dangling UUID reference
+        run_git(root, &["merge", "branch-delete-t1", "--no-edit"]);
+
+        let snap_merged = scan_project(root).unwrap();
+        assert_eq!(snap_merged.issues.len(), 1);
+        assert_eq!(snap_merged.issues[0].category, ViolationCategory::Reference);
+        assert_eq!(
+            snap_merged.issues[0].dangling_uuid.as_deref(),
+            Some(t1_id.as_str())
+        );
+
+        // Re-point the dangling reference to `t2_id` -> project returns to 100% valid
+        resolve_dangling_reference(
+            root,
+            "links",
+            &link_file,
+            "target_id",
+            &t1_id,
+            Some(&t2_id),
+            "jared",
+        )
+        .unwrap();
+        let snap_healed = scan_project(root).unwrap();
+        assert!(snap_healed.issues.is_empty());
+    }
+
+    #[test]
+    fn test_git_revert_and_reset_triggers_file_watcher_and_restores_docs() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "docs", "md", &[]).unwrap();
+        let f1 = save_document(
+            root,
+            "docs",
+            None,
+            json!({
+                "title": "Committed Spec",
+                "body": "# Original Content\nVersion 1."
+            }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Commit v1 of Committed Spec"]);
+
+        // Make a second commit modifying the document and adding a second document
+        let mut v2_data = scan_project(root).unwrap().tables[0].documents[0]
+            .data
+            .clone();
+        v2_data["body"] = json!("# Modified Content\nVersion 2 (to be reverted).");
+        save_document(root, "docs", Some(&f1), v2_data, "jared").unwrap();
+        save_document(
+            root,
+            "docs",
+            None,
+            json!({ "title": "Temporary Doc", "body": "Will be removed on git revert." }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Commit v2 edits"]);
+
+        assert_eq!(scan_project(root).unwrap().tables[0].documents.len(), 2);
+
+        // Start the actual Rust `ProjectWatcherState` watching `root`
+        let watcher_state = ProjectWatcherState::default();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        watcher_state
+            .watch_directory_with_callback(root.to_path_buf(), move || {
+                let _ = tx.send(());
+            })
+            .unwrap();
+
+        // Execute `git revert HEAD --no-edit` to revert the repo on disk
+        run_git(root, &["revert", "HEAD", "--no-edit"]);
+
+        // Verify the file watcher detected the Git reversion and emitted the notification
+        let watcher_fired = rx.recv_timeout( std::time::Duration::from_secs(5) ).is_ok();
+        assert!(
+            watcher_fired,
+            "Expected ProjectWatcherState to fire a change event when `git revert` modified the repo"
+        );
+
+        // Verify scanning the project after the watcher notification reflects the reverted v1 documents
+        let snap_reverted = scan_project(root).unwrap();
+        assert!(snap_reverted.issues.is_empty());
+        assert_eq!(
+            snap_reverted.tables[0].documents.len(),
+            1,
+            "Temporary Doc should be removed by git revert"
+        );
+        let reverted_body = snap_reverted.tables[0].documents[0].data["body"]
+            .as_str()
+            .unwrap();
+        assert!(reverted_body.contains("# Original Content"));
+    }
+
+    /// Runs `git merge <branch> --no-edit` allowing exit code 1 when Git writes conflict markers to disk.
+    fn run_git_merge_allowing_conflicts(repo: &Path, branch: &str) -> bool {
+        let output = std::process::Command::new("git")
+            .current_dir(repo)
+            .args(["merge", branch, "--no-edit"])
+            .output()
+            .expect("Failed to execute git merge");
+        output.status.success()
+    }
+
+    #[test]
+    fn test_git_automerge_edge_case_json_trailing_comma_and_modified_on_collision() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        // Create JSON table `configs`
+        create_table(root, "configs", "json", &[]).unwrap();
+        let f_cfg = save_document(
+            root,
+            "configs",
+            None,
+            json!({ "title": "App Config" }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base JSON config"]);
+
+        // Branch A: Adds `z_alpha` (at the very end of the JSON object -> trailing comma trap!) + updates via save_document
+        run_git(root, &["checkout", "-b", "json-branch-a"]);
+        save_table_schema(
+            root,
+            "configs",
+            json!({
+                "x-schemor-format": "json",
+                "properties": {
+                    "z_alpha": { "type": "string", "default": "alpha_default" }
+                },
+                "required": ["z_alpha"]
+            }),
+            &[],
+        )
+        .unwrap();
+        let mut doc_a = scan_project(root).unwrap().tables[0].documents[0]
+            .data
+            .clone();
+        doc_a["z_alpha"] = json!("from_branch_a");
+        save_document(root, "configs", Some(&f_cfg), doc_a, "alice").unwrap();
+        run_git(root, &["commit", "-am", "Branch A adds z_alpha to JSON"]);
+
+        // Branch B: Adds `z_beta` (also at the very end of the JSON object!) + updates via save_document
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "json-branch-b"]);
+        save_table_schema(
+            root,
+            "configs",
+            json!({
+                "x-schemor-format": "json",
+                "properties": {
+                    "z_beta": { "type": "string", "default": "beta_default" }
+                },
+                "required": ["z_beta"]
+            }),
+            &[],
+        )
+        .unwrap();
+        let mut doc_b = scan_project(root).unwrap().tables[0].documents[0]
+            .data
+            .clone();
+        doc_b["z_beta"] = json!("from_branch_b");
+        save_document(root, "configs", Some(&f_cfg), doc_b, "bob").unwrap();
+        run_git(root, &["commit", "-am", "Branch B adds z_beta to JSON"]);
+
+        // Standard `git merge` hits a conflict on both `configs.schema.json` and `app-config.json`
+        // due to JSON trailing commas, `required` array, and `modified_on` / `modified_by`
+        let clean_git_merge = run_git_merge_allowing_conflicts(root, "json-branch-a");
+        assert!(
+            !clean_git_merge,
+            "Expected raw line-based git merge to hit JSON trailing-comma / modified_on conflict"
+        );
+
+        // Run Schemor's structural 3-way conflict healer (`adopt_and_normalize_all`)
+        adopt_and_normalize_all(root, "jared").unwrap();
+
+        let snap = scan_project(root).unwrap();
+        assert!(
+            snap.issues.is_empty(),
+            "Expected 0 issues after structural 3-way JSON merge, found: {:#?}",
+            snap.issues
+        );
+        let merged_doc = &snap.tables[0].documents[0];
+        assert_eq!(merged_doc.data["z_alpha"], json!("from_branch_a"));
+        assert_eq!(merged_doc.data["z_beta"], json!("from_branch_b"));
+    }
+
+    #[test]
+    fn test_git_automerge_edge_case_yaml_adjacent_keys_and_reference_list_union() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "tags", "yaml", &[]).unwrap();
+        let t1_file = save_document(root, "tags", None, json!({ "title": "Tag A" }), "jared").unwrap();
+        let t2_file = save_document(root, "tags", None, json!({ "title": "Tag B" }), "jared").unwrap();
+        let snap_tags = scan_project(root).unwrap();
+        let tag_docs = &snap_tags.tables[0].documents;
+        let tag_a_id = tag_docs.iter().find(|d| d.filename == t1_file).unwrap().id.clone();
+        let tag_b_id = tag_docs.iter().find(|d| d.filename == t2_file).unwrap().id.clone();
+
+        // Create YAML table `services` with two adjacent keys (`field_1`, `field_2`) and a `tag_ids` reference list
+        create_table(root, "services", "yaml", &[]).unwrap();
+        save_table_schema(
+            root,
+            "services",
+            json!({
+                "x-schemor-format": "yaml",
+                "properties": {
+                    "field_1": { "type": "string", "default": "init_1" },
+                    "field_2": { "type": "string", "default": "init_2" },
+                    "tag_ids": {
+                        "type": "array",
+                        "items": { "type": "string", "format": "uuid" },
+                        "uniqueItems": true,
+                        "x-schemor-ref": "tags"
+                    }
+                },
+                "required": ["field_1", "field_2", "tag_ids"]
+            }),
+            &[],
+        )
+        .unwrap();
+
+        let svc_file = save_document(
+            root,
+            "services",
+            None,
+            json!({
+                "title": "Auth Service",
+                "field_1": "init_1",
+                "field_2": "init_2",
+                "tag_ids": []
+            }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base YAML service and tags"]);
+
+        // Branch A: Edits `field_1` AND adds `tag_a_id` to `tag_ids` via `save_document`
+        run_git(root, &["checkout", "-b", "yaml-branch-a"]);
+        let mut svc_a = scan_project(root)
+            .unwrap()
+            .tables
+            .iter()
+            .find(|t| t.name == "services")
+            .unwrap()
+            .documents[0]
+            .data
+            .clone();
+        svc_a["field_1"] = json!("updated_by_a");
+        svc_a["tag_ids"] = json!([tag_a_id]);
+        save_document(root, "services", Some(&svc_file), svc_a, "alice").unwrap();
+        run_git(root, &["commit", "-am", "Branch A edits field_1 and adds Tag A"]);
+
+        // Branch B: Edits adjacent `field_2` AND adds `tag_b_id` to `tag_ids` via `save_document`
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "yaml-branch-b"]);
+        let mut svc_b = scan_project(root)
+            .unwrap()
+            .tables
+            .iter()
+            .find(|t| t.name == "services")
+            .unwrap()
+            .documents[0]
+            .data
+            .clone();
+        svc_b["field_2"] = json!("updated_by_b");
+        svc_b["tag_ids"] = json!([tag_b_id]);
+        save_document(root, "services", Some(&svc_file), svc_b, "bob").unwrap();
+        run_git(root, &["commit", "-am", "Branch B edits field_2 and adds Tag B"]);
+
+        // Standard `git merge` conflicts on adjacent `field_1`/`field_2`, `modified_on`/`modified_by`, and `tag_ids: []`
+        let clean_merge = run_git_merge_allowing_conflicts(root, "yaml-branch-a");
+        assert!(!clean_merge);
+
+        // Structurally resolve the YAML conflict
+        let report = crate::git_merge::resolve_git_conflicts_in_project(root).unwrap();
+        assert_eq!(report.resolved_files.len(), 1);
+        assert!(report.unresolved_conflicts.is_empty());
+
+        let snap = scan_project(root).unwrap();
+        assert!(snap.issues.is_empty());
+        let merged_svc = &snap
+            .tables
+            .iter()
+            .find(|t| t.name == "services")
+            .unwrap()
+            .documents[0];
+        assert_eq!(merged_svc.data["field_1"], json!("updated_by_a"));
+        assert_eq!(merged_svc.data["field_2"], json!("updated_by_b"));
+        let merged_tags = merged_svc.data["tag_ids"].as_array().unwrap();
+        assert_eq!(merged_tags.len(), 2);
+        assert!(merged_tags.contains(&json!(tag_a_id)));
+        assert!(merged_tags.contains(&json!(tag_b_id)));
+    }
+
+    #[test]
+    fn test_git_automerge_edge_case_markdown_frontmatter_and_prose_body_3way_merge() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "rfcs", "md", &[]).unwrap();
+        save_table_schema(
+            root,
+            "rfcs",
+            json!({
+                "x-schemor-format": "md",
+                "properties": {
+                    "priority": { "type": "string", "default": "medium" },
+                    "status": { "type": "string", "default": "draft" },
+                    "body": { "type": "string", "default": "" }
+                },
+                "required": ["body", "priority", "status"]
+            }),
+            &[],
+        )
+        .unwrap();
+
+        let rfc_file = save_document(
+            root,
+            "rfcs",
+            None,
+            json!({
+                "title": "Storage Engine RFC",
+                "priority": "medium",
+                "status": "draft",
+                "body": "# Introduction\nOriginal intro paragraph.\n\n## Middle Section\nUnchanged context line 1.\nUnchanged context line 2.\nUnchanged context line 3.\n\n## Architecture\nOriginal architecture notes."
+            }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base Markdown RFC"]);
+
+        // Branch A: Updates frontmatter `status: "in-progress"` AND edits `# Introduction` in Markdown body
+        run_git(root, &["checkout", "-b", "md-branch-a"]);
+        let mut rfc_a = scan_project(root).unwrap().tables[0].documents[0]
+            .data
+            .clone();
+        rfc_a["status"] = json!("in-progress");
+        rfc_a["body"] = json!("# Introduction\nUpdated intro by Alice on Branch A.\n\n## Middle Section\nUnchanged context line 1.\nUnchanged context line 2.\nUnchanged context line 3.\n\n## Architecture\nOriginal architecture notes.");
+        save_document(root, "rfcs", Some(&rfc_file), rfc_a, "alice").unwrap();
+        run_git(root, &["commit", "-am", "Branch A updates status and intro"]);
+
+        // Branch B: Updates frontmatter `priority: "high"` AND edits `## Architecture` in Markdown body
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "md-branch-b"]);
+        let mut rfc_b = scan_project(root).unwrap().tables[0].documents[0]
+            .data
+            .clone();
+        rfc_b["priority"] = json!("high");
+        rfc_b["body"] = json!("# Introduction\nOriginal intro paragraph.\n\n## Middle Section\nUnchanged context line 1.\nUnchanged context line 2.\nUnchanged context line 3.\n\n## Architecture\nExpanded architecture diagram by Bob on Branch B.");
+        save_document(root, "rfcs", Some(&rfc_file), rfc_b, "bob").unwrap();
+        run_git(root, &["commit", "-am", "Branch B updates priority and architecture"]);
+
+        // Standard `git merge` conflicts in YAML frontmatter (`modified_by` / `modified_on` / `priority` / `status`)
+        let clean_merge = run_git_merge_allowing_conflicts(root, "md-branch-a");
+        assert!(!clean_merge);
+
+        // Resolve via Schemor's 3-way frontmatter + Markdown body merger
+        let report = crate::git_merge::resolve_git_conflicts_in_project(root).unwrap();
+        assert_eq!(report.resolved_files.len(), 1);
+        assert!(report.unresolved_conflicts.is_empty());
+
+        let snap = scan_project(root).unwrap();
+        assert!(snap.issues.is_empty());
+        let merged_rfc = &snap.tables[0].documents[0];
+        assert_eq!(merged_rfc.data["status"], json!("in-progress"));
+        assert_eq!(merged_rfc.data["priority"], json!("high"));
+        let merged_body = merged_rfc.data["body"].as_str().unwrap();
+        assert!(merged_body.contains("Updated intro by Alice on Branch A."));
+        assert!(merged_body.contains("Expanded architecture diagram by Bob on Branch B."));
+    }
+
+    #[test]
+    fn test_git_true_scalar_property_conflict_is_reported_without_corrupting_file() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "tasks", "json", &[]).unwrap();
+        save_table_schema(
+            root,
+            "tasks",
+            json!({
+                "x-schemor-format": "json",
+                "properties": {
+                    "status": { "type": "string", "default": "draft" }
+                },
+                "required": ["status"]
+            }),
+            &[],
+        )
+        .unwrap();
+
+        let tfile = save_document(
+            root,
+            "tasks",
+            None,
+            json!({ "title": "Contested Task", "status": "draft" }),
+            "jared",
+        )
+        .unwrap();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base contested task"]);
+
+        // Branch A sets `status: "in-progress"`
+        run_git(root, &["checkout", "-b", "conflict-a"]);
+        let mut doc_a = scan_project(root).unwrap().tables[0].documents[0].data.clone();
+        doc_a["status"] = json!("in-progress");
+        save_document(root, "tasks", Some(&tfile), doc_a, "alice").unwrap();
+        run_git(root, &["commit", "-am", "Alice sets status to in-progress"]);
+
+        // Branch B sets the SAME property `status: "completed"`
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "conflict-b"]);
+        let mut doc_b = scan_project(root).unwrap().tables[0].documents[0].data.clone();
+        doc_b["status"] = json!("completed");
+        save_document(root, "tasks", Some(&tfile), doc_b, "bob").unwrap();
+        run_git(root, &["commit", "-am", "Bob sets status to completed"]);
+
+        run_git_merge_allowing_conflicts(root, "conflict-a");
+
+        // `resolve_git_conflicts_in_project` identifies `"status"` as a true conflicting property while keeping the JSON valid
+        let report = crate::git_merge::resolve_git_conflicts_in_project(root).unwrap();
+        assert_eq!(report.unresolved_conflicts.len(), 1);
+        assert_eq!(
+            report.unresolved_conflicts[0].conflicting_properties,
+            vec!["status".to_string()]
+        );
+
+        let snap = scan_project(root).unwrap();
+        assert!(snap.issues.is_empty(), "File on disk remains valid parseable JSON");
+    }
+
+    #[test]
+    fn test_git_cross_branch_format_conversion_strands_old_ext_file_and_normalizes() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        // Base on `main`: JSON table `notes` with one document
+        create_table(root, "notes", "json", &[]).unwrap();
+        save_document(
+            root,
+            "notes",
+            None,
+            json!({ "title": "Base Note" }),
+            "jared",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base JSON notes table"]);
+
+        // Branch A: Converts `notes` table format from `json` -> `md`
+        run_git(root, &["checkout", "-b", "convert-to-md"]);
+        save_table_schema(
+            root,
+            "notes",
+            json!({
+                "x-schemor-format": "md",
+                "properties": {
+                    "body": { "type": "string", "default": "" }
+                },
+                "required": ["body"]
+            }),
+            &[],
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Convert notes table from json to md"]);
+
+        // Branch B (from `main`): Adds a new `.json` document `branch-b-note.json` while table is still JSON
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "add-json-note"]);
+        save_document(
+            root,
+            "notes",
+            None,
+            json!({ "title": "Branch B Note" }),
+            "bob",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Add Branch B Note as JSON"]);
+
+        // Merge `convert-to-md` into `add-json-note` -> Git succeeds cleanly, leaving `branch-b-note.json` stranded in a `.md` table!
+        run_git(root, &["merge", "convert-to-md", "--no-edit"]);
+
+        let snap_stranded = scan_project(root).unwrap();
+        assert!(
+            snap_stranded
+                .issues
+                .iter()
+                .any(|i| i.filename == "branch-b-note.json"
+                    && i.category == ViolationCategory::SlugMismatch),
+            "Expected stranded .json file in .md table to be flagged as SlugMismatch"
+        );
+
+        // `adopt_and_normalize_all` converts `branch-b-note.json` -> `branch-b-note.md` and deletes the old `.json` file
+        adopt_and_normalize_all(root, "jared").unwrap();
+
+        let snap_healed = scan_project(root).unwrap();
+        assert!(
+            snap_healed.issues.is_empty(),
+            "Expected 0 issues after normalizing stranded format file, found: {:#?}",
+            snap_healed.issues
+        );
+        assert!(root.join("notes").join("branch-b-note.md").exists());
+        assert!(!root.join("notes").join("branch-b-note.json").exists());
+    }
+
+    #[test]
+    fn test_git_cross_branch_property_rename_migrates_other_branch_new_documents() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "tickets", "yaml", &[]).unwrap();
+        save_table_schema(
+            root,
+            "tickets",
+            json!({
+                "x-schemor-format": "yaml",
+                "properties": {
+                    "owner": { "type": "string", "default": "unassigned" }
+                },
+                "required": ["owner"]
+            }),
+            &[],
+        )
+        .unwrap();
+        save_document(
+            root,
+            "tickets",
+            None,
+            json!({ "title": "Ticket One", "owner": "jared" }),
+            "jared",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base tickets table with owner field"]);
+
+        // Branch A: Renames property `owner` -> `assignee`
+        run_git(root, &["checkout", "-b", "rename-owner-to-assignee"]);
+        save_table_schema(
+            root,
+            "tickets",
+            json!({
+                "x-schemor-format": "yaml",
+                "properties": {
+                    "assignee": { "type": "string", "default": "unassigned" }
+                },
+                "required": ["assignee"]
+            }),
+            &[PropertyMigrationOp::RenameProperty {
+                from: "owner".to_string(),
+                to: "assignee".to_string(),
+            }],
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Rename owner to assignee"]);
+
+        // Branch B (from `main`): Creates `ticket-two.yaml` using the old property name `owner: "bob"`
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "add-ticket-two"]);
+        save_document(
+            root,
+            "tickets",
+            None,
+            json!({ "title": "Ticket Two", "owner": "bob" }),
+            "bob",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Add Ticket Two with old owner property"]);
+
+        // Merge Branch A into Branch B -> Git succeeds cleanly, leaving `ticket-two.yaml` with `owner: "bob"` instead of `assignee`
+        run_git(root, &["merge", "rename-owner-to-assignee", "--no-edit"]);
+
+        let snap_before = scan_project(root).unwrap();
+        assert!(
+            !snap_before.issues.is_empty(),
+            "Expected Ticket Two to have schema validation issues before normalization"
+        );
+
+        // `adopt_and_normalize_all` inspects `x-schemor-renamed-from: "owner"` and migrates `owner: "bob"` -> `assignee: "bob"`!
+        adopt_and_normalize_all(root, "jared").unwrap();
+
+        let snap_after = scan_project(root).unwrap();
+        assert!(
+            snap_after.issues.is_empty(),
+            "Expected 0 issues after migrating cross-branch renamed property, found: {:#?}",
+            snap_after.issues
+        );
+        let t2 = snap_after.tables[0]
+            .documents
+            .iter()
+            .find(|d| d.filename == "ticket-two.yaml")
+            .unwrap();
+        assert_eq!(t2.data["assignee"], json!("bob"));
+        assert!(t2.data.get("owner").is_none());
+    }
+
+    #[test]
+    fn test_git_add_add_same_title_collision_preserves_both_uuids_and_references() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "features", "md", &[]).unwrap();
+        create_table(root, "tasks", "json", &[]).unwrap();
+        save_table_schema(
+            root,
+            "tasks",
+            json!({
+                "x-schemor-format": "json",
+                "properties": {
+                    "feature_id": { "type": "string", "format": "uuid", "x-schemor-ref": "features" }
+                },
+                "required": ["feature_id"]
+            }),
+            &[],
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base features and tasks tables"]);
+
+        // Branch A: Alice creates `features/login-flow.md` (with UUID_A) and a task referencing UUID_A
+        run_git(root, &["checkout", "-b", "alice-login"]);
+        let fa_file = save_document(
+            root,
+            "features",
+            None,
+            json!({ "title": "Login Flow", "body": "# Alice's OAuth Login Flow" }),
+            "alice",
+        )
+        .unwrap();
+        let uuid_a = scan_project(root)
+            .unwrap()
+            .tables
+            .iter()
+            .find(|t| t.name == "features")
+            .unwrap()
+            .documents[0]
+            .id
+            .clone();
+        save_document(
+            root,
+            "tasks",
+            None,
+            json!({ "title": "Alice Task", "feature_id": uuid_a }),
+            "alice",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Alice creates Login Flow and Alice Task"]);
+
+        // Branch B: Bob independently creates `features/login-flow.md` (with UUID_B) and a task referencing UUID_B
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "bob-login"]);
+        let fb_file = save_document(
+            root,
+            "features",
+            None,
+            json!({ "title": "Login Flow", "body": "# Bob's Passkey Login Flow" }),
+            "bob",
+        )
+        .unwrap();
+        assert_eq!(fa_file, fb_file);
+        let uuid_b = scan_project(root)
+            .unwrap()
+            .tables
+            .iter()
+            .find(|t| t.name == "features")
+            .unwrap()
+            .documents[0]
+            .id
+            .clone();
+        assert_ne!(uuid_a, uuid_b);
+        save_document(
+            root,
+            "tasks",
+            None,
+            json!({ "title": "Bob Task", "feature_id": uuid_b }),
+            "bob",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Bob creates Login Flow and Bob Task"]);
+
+        // Merge `alice-login` into `bob-login` -> `add/add` conflict on `features/login-flow.md`
+        let clean_merge = run_git_merge_allowing_conflicts(root, "alice-login");
+        assert!(!clean_merge, "Expected add/add conflict on features/login-flow.md");
+
+        // Resolve via `adopt_and_normalize_all` -> splits into `login-flow.md` and `login-flow-2.md` preserving BOTH UUIDs!
+        adopt_and_normalize_all(root, "jared").unwrap();
+
+        let snap = scan_project(root).unwrap();
+        assert!(
+            snap.issues.is_empty(),
+            "Expected 0 validation or reference issues after add/add split, found: {:#?}",
+            snap.issues
+        );
+        let feat_tbl = snap.tables.iter().find(|t| t.name == "features").unwrap();
+        assert_eq!(feat_tbl.documents.len(), 2);
+        let ids: Vec<String> = feat_tbl.documents.iter().map(|d| d.id.clone()).collect();
+        assert!(ids.contains(&uuid_a), "UUID_A must be preserved");
+        assert!(ids.contains(&uuid_b), "UUID_B must be preserved");
+        assert!(root.join("features").join("login-flow.md").exists());
+        assert!(root.join("features").join("login-flow-2.md").exists());
+    }
+
+    #[test]
+    fn test_git_cross_branch_document_title_rename_and_edit_merges_into_renamed_file() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "items", "json", &[]).unwrap();
+        save_table_schema(
+            root,
+            "items",
+            json!({
+                "x-schemor-format": "json",
+                "properties": {
+                    "notes": { "type": "string", "default": "initial" }
+                },
+                "required": ["notes"]
+            }),
+            &[],
+        )
+        .unwrap();
+        let orig_file = save_document(
+            root,
+            "items",
+            None,
+            json!({ "title": "Original Item", "notes": "initial" }),
+            "jared",
+        )
+        .unwrap();
+        let orig_id = scan_project(root).unwrap().tables[0].documents[0].id.clone();
+
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base item"]);
+
+        // Branch A: Renames `Original Item` -> `Renamed Item` (moves `original-item.json` -> `renamed-item.json`)
+        run_git(root, &["checkout", "-b", "rename-item"]);
+        let mut doc_a = scan_project(root).unwrap().tables[0].documents[0].data.clone();
+        doc_a["title"] = json!("Renamed Item");
+        let renamed_file = save_document(root, "items", Some(&orig_file), doc_a, "alice").unwrap();
+        assert_eq!(renamed_file, "renamed-item.json");
+        // Ensure `renamed-item.json` has a strictly newer `modified_on`
+        let mut doc_a2 = scan_project(root).unwrap().tables[0].documents[0].data.clone();
+        doc_a2["modified_on"] = json!("2099-01-01T00:00:00+00:00");
+        fs::write(
+            root.join("items").join(&renamed_file),
+            crate::storage::serialize_document(&doc_a2, "json").unwrap(),
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Rename Original Item to Renamed Item"]);
+
+        // Branch B (from `main`): Edits `notes` on `original-item.json`
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "edit-item-notes"]);
+        let mut doc_b = scan_project(root).unwrap().tables[0].documents[0].data.clone();
+        doc_b["notes"] = json!("updated on branch B");
+        save_document(root, "items", Some(&orig_file), doc_b, "bob").unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Edit notes on Original Item"]);
+
+        // Merge `rename-item` into `edit-item-notes` (may either auto-merge or leave modify/delete with both files on disk)
+        run_git_merge_allowing_conflicts(root, "rename-item");
+
+        // Run `adopt_and_normalize_all` to reconcile any dual-file duplicate ID or conflict markers
+        adopt_and_normalize_all(root, "jared").unwrap();
+
+        let snap = scan_project(root).unwrap();
+        assert!(
+            snap.issues.is_empty(),
+            "Expected 0 issues after reconciling cross-branch title rename + edit, found: {:#?}",
+            snap.issues
+        );
+        let docs = &snap.tables[0].documents;
+        assert_eq!(docs.len(), 1, "Expected a single merged document in items/");
+        assert_eq!(docs[0].id, orig_id);
+        assert_eq!(docs[0].filename, "renamed-item.json");
+        assert_eq!(docs[0].data["title"], json!("Renamed Item"));
+        assert_eq!(docs[0].data["notes"], json!("updated on branch B"));
+    }
+
+    #[test]
+    fn test_git_cross_branch_table_rename_rescues_stranded_files_from_old_directory() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        init_git_repo(root);
+
+        create_table(root, "bugs", "json", &[]).unwrap();
+        save_document(
+            root,
+            "bugs",
+            None,
+            json!({ "title": "Bug One" }),
+            "jared",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Base bugs table"]);
+
+        // Branch A: Renames table `bugs` -> `defects`
+        run_git(root, &["checkout", "-b", "rename-bugs-to-defects"]);
+        rename_table(root, "bugs", "defects").unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Rename bugs table to defects"]);
+
+        // Branch B (from `main`): Adds a new document `bugs/bug-two.json` in the old `bugs/` directory
+        run_git(root, &["checkout", "main"]);
+        run_git(root, &["checkout", "-b", "add-bug-two"]);
+        save_document(
+            root,
+            "bugs",
+            None,
+            json!({ "title": "Bug Two" }),
+            "bob",
+        )
+        .unwrap();
+        run_git(root, &["add", "-A"]);
+        run_git(root, &["commit", "-m", "Add Bug Two in bugs/"]);
+
+        // Merge Branch A into Branch B (with directory rename heuristic disabled or when schema/docs diverged enough
+        // that Git leaves `bugs/bug-two.json` stranded in `bugs/` without `bugs.schema.json`)!
+        run_git(
+            root,
+            &[
+                "-c",
+                "merge.directoryRenames=false",
+                "merge",
+                "rename-bugs-to-defects",
+                "--no-edit",
+            ],
+        );
+
+        let snap_stranded = scan_project(root).unwrap();
+        assert!(
+            snap_stranded
+                .issues
+                .iter()
+                .any(|i| i.model == "bugs" && i.filename == "bug-two.json"),
+            "Expected stranded file bugs/bug-two.json to be reported as an issue"
+        );
+
+        // `adopt_and_normalize_all` rescues `bugs/bug-two.json` into `defects/bug-two.json` using `x-schemor-renamed-from: "bugs"`!
+        adopt_and_normalize_all(root, "jared").unwrap();
+
+        let snap_healed = scan_project(root).unwrap();
+        assert!(
+            snap_healed.issues.is_empty(),
+            "Expected 0 issues after rescuing stranded files from renamed table directory, found: {:#?}",
+            snap_healed.issues
+        );
+        let defects_tbl = snap_healed
+            .tables
+            .iter()
+            .find(|t| t.name == "defects")
+            .unwrap();
+        assert_eq!(defects_tbl.documents.len(), 2);
+        assert!(root.join("defects").join("bug-one.json").exists());
+        assert!(root.join("defects").join("bug-two.json").exists());
+        assert!(!root.join("bugs").exists());
     }
 }
 

@@ -27,6 +27,19 @@ impl ProjectWatcherState {
     }
 
     pub fn watch_directory(&self, app: AppHandle, path: PathBuf) -> Result<(), String> {
+        self.watch_directory_with_callback(path, move || {
+            let _ = app.emit("project:files-changed", ());
+        })
+    }
+
+    pub fn watch_directory_with_callback<F>(
+        &self,
+        path: PathBuf,
+        on_change: F,
+    ) -> Result<(), String>
+    where
+        F: Fn() + Send + Sync + 'static,
+    {
         let mut guard = self
             .watcher
             .lock()
@@ -39,6 +52,7 @@ impl ProjectWatcherState {
 
         let suppress_ref = self.suppress_until.clone();
         let last_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(5)));
+        let callback = Arc::new(on_change);
 
         let mut watcher = RecommendedWatcher::new(
             move |res: Result<Event, notify::Error>| {
@@ -61,7 +75,7 @@ impl ProjectWatcherState {
                         }
                         *last = Instant::now();
                     }
-                    let _ = app.emit("project:files-changed", ());
+                    callback();
                 }
             },
             Config::default(),
@@ -76,4 +90,3 @@ impl ProjectWatcherState {
         Ok(())
     }
 }
-
