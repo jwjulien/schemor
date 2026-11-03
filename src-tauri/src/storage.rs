@@ -185,7 +185,7 @@ fn parse_markdown_frontmatter(raw: &str, path: &Path) -> Result<(Value, bool), S
             let sorted = are_keys_sorted(&obj_val);
             if let Some(map) = obj_val.as_object_mut() {
                 map.insert("body".to_string(), Value::String(body_part));
-                Ok((obj_val, sorted))
+                Ok((sort_json_value(&obj_val), sorted))
             } else {
                 Err(format!(
                     "Frontmatter in {} must be a YAML mapping",
