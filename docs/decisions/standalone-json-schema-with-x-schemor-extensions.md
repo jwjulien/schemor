@@ -32,6 +32,7 @@ We will keep a single `/<model>/<model>.schema.json` file per table and use stan
 - `"x-schemor-shared": "<shared-property-key>"` (on properties linked to `schemor.json`)
 - `"x-schemor-multiline": "markdown"` (on string properties that should render as Markdown)
 - `"x-schemor-media": "image"` (on string properties referencing `/<model>/images/*`)
+- `"x-schemor-renamed-from": "<previous-name>"` (on a renamed property definition or root table schema to record lineage for cross-branch Git reconciliation)
 
 ## Consequences
 

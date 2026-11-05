@@ -31,11 +31,13 @@ The **Validation and Integrity Scanner** evaluates project health across all tab
    - Builds an in-memory map of all document UUIDs (`id` → `(model, title, filename)`) during scan.
    - Flags any single or array `x-schemor-ref` value that points to a non-existent UUID.
    - Computes incoming references (`ReferencedBy`) for any document and blocks document deletion if incoming references exist (unless cascade/cleanup is confirmed).
-3. **External Edit & File Hygiene Detection**:
+3. **External Edit, Cross-Branch Drift & File Hygiene Detection**:
    - Detects missing system fields (`id`, `created_on`, `created_by`, `modified_on`, `modified_by`).
-   - Detects duplicate UUID `id` values caused by copy-pasting files on disk.
-   - Detects filename drift where the on-disk filename does not match `<title-slug>.<ext>`.
+   - Detects duplicate UUID `id` values caused by copy-pasting files on disk or cross-branch document title renames.
+   - Detects filename/extension drift where the on-disk filename does not match `<title-slug>.<ext>` (including files left with a stale extension after a cross-branch table format conversion).
+   - Detects stranded document files inside subdirectories lacking `<dir>.schema.json` (such as files added on another branch prior to a table rename).
    - Detects orphaned files in `/<model>/images/` not referenced by any document in `/<model>/`.
-4. **Remediation & Adoption Actions**:
+4. **Remediation & Post-Merge Adoption Actions**:
    - Executes one-click **Adopt & Normalize**, **Batch Property Assignment**, and **Dangling Reference Cleanup** commands.
+   - Invokes the **Structural Git Merge Engine** (`git_merge.rs`), rescues stranded files from renamed table directories via `"x-schemor-renamed-from"`, migrates renamed property keys on incoming branch documents, and reconciles dual-file cross-branch document title renames.
 

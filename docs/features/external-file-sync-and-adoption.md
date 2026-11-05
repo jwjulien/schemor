@@ -34,7 +34,13 @@ When an AI agent or human creates a new file directly on disk (for example, drop
   4. Aligns the filename with `<title-slug>.<ext>` (or derives `title` from the filename if `title` was omitted).
   5. Re-serializes the file with alphabetically sorted keys.
 
-### 3. Duplicate UUID Detection (Copy-Paste Healing)
-- If a user duplicates a file in Windows Explorer or VS Code to use as a template, both files will contain the same `id` UUID in their contents.
-- Schemor flags duplicate `id` collisions immediately and offers a one-click fix to assign a new UUIDv4 to the newer/copied file.
+### 3. Duplicate UUID Detection (Copy-Paste Healing) vs. Cross-Branch Title Renames
+- If a user duplicates a file in Windows Explorer or VS Code to use as a template (`filename != expected_filename`), both files will contain the same `id` UUID in their contents. Schemor flags duplicate `id` collisions immediately and offers a one-click fix to assign a new UUIDv4 to the copied file.
+- Conversely, if two branches in Git independently rename vs. edit the same document and leave both `old-slug.<ext>` and `new-slug.<ext>` on disk with the exact same `id` and `created_on` (where each filename matches its own internal `title` slug), **Adopt & Normalize** recognizes them as pre-rename and post-rename versions of the same logical document, structurally 3-way merges their properties into the newer renamed file, and removes the stale pre-rename file.
+
+### 4. Structural 3-Way Git Conflict Resolution & Cross-Branch Lineage Healing
+When merging Git branches (`git merge`), line-based diffs can produce conflict markers or cross-branch schema drift even when edits are logically compatible. **Adopt & Normalize** automatically resolves:
+- **Intra-file Git conflict markers (`<<<<<<<` / `=======` / `>>>>>>>`)**: Parses `ours`, `theirs`, and the Git stage-1 merge base (`:1:<path>`), auto-resolving `modified_on`/`modified_by` to the latest timestamp, JSON trailing-comma additions, adjacent YAML/frontmatter keys, 3-way set unions on `x-schemor-ref` UUID arrays, and 3-way Markdown `body` prose via `git merge-file -p`.
+- **`add/add` same-title filename collisions**: When two branches independently create two *different* documents (distinct UUIDs) with the same `<title-slug>.<ext>` filename, Schemor keeps `ours` at `<slug>.<ext>` and disambiguates `theirs` into `<slug>-2.<ext>` (`"title": "<Title> 2"`), preserving both UUIDs and all incoming references.
+- **Cross-branch property & table renames (`x-schemor-renamed-from`)**: Migrates documents authored on older branches that still use a pre-rename property key or remain stranded in a pre-rename `<old-model>/` directory.
 
