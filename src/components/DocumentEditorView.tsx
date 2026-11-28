@@ -585,17 +585,17 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                 <option value="">All Status / Enums</option>
                 <For each={enumPropertiesOnTable()}>
                   {(ep) => (
-                      <optgroup label={ep.title}>
-                        <For each={ep.options}>
-                          {(opt) => (
-                            <option value={`${ep.key}::${opt}`}>
-                              {ep.title}: {opt}
-                            </option>
-                          )}
-                        </For>
-                      </optgroup>
+                    <optgroup label={ep.title}>
+                      <For each={ep.options}>
+                        {(opt) => (
+                          <option value={`${ep.key}::${opt}`}>
+                            {ep.title}: {opt}
+                          </option>
+                        )}
+                      </For>
+                    </optgroup>
                   )}
-                    </For>
+                </For>
               </select>
             </Show>
 
@@ -921,10 +921,20 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                 <button
                   type="button"
                   onClick={() => handleSave(false)}
-                  disabled={saving()}
-                  class={`flex items-center gap-1.5 bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50 ${!isCreatingNew() && activeDoc()
+                  disabled={saving() || !dirty()}
+                  title={
+                    !dirty()
+                      ? "No unsaved changes"
+                      : saving()
+                        ? "Saving document..."
+                        : "Save Document"
+                  }
+                  class={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold shadow-sm transition ${!isCreatingNew() && activeDoc()
                     ? "rounded-l-lg"
                     : "rounded-lg"
+                    } ${dirty()
+                      ? "bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
+                      : "cursor-not-allowed border border-slate-700 bg-slate-800/70 text-slate-500"
                     }`}
                 >
                   <Save class="h-3.5 w-3.5" />
@@ -941,7 +951,10 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                     aria-expanded={docActionsMenuOpen()}
                     aria-label="More document actions"
                     title="More document actions"
-                    class="flex items-center justify-center rounded-r-lg border-l border-indigo-500/60 bg-indigo-600 px-2 py-1.5 text-white shadow-sm hover:bg-indigo-500"
+                    class={`flex items-center justify-center rounded-r-lg px-2 py-1.5 shadow-sm transition ${dirty()
+                      ? "border-l border-indigo-500/60 bg-indigo-600 text-white hover:bg-indigo-500"
+                      : "border border-l-0 border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                      }`}
                   >
                     <ChevronDown class="h-3.5 w-3.5" />
                   </button>

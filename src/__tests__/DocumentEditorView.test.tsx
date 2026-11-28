@@ -16,9 +16,9 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="schema-editor.md"
         onSelectDocument={onSelectDocument}
         onSaveDocument={vi.fn(async () => "schema-editor.md")}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
@@ -47,18 +47,23 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="schema-editor.md"
         onSelectDocument={vi.fn()}
         onSaveDocument={onSaveDocument}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
     ));
 
+    const saveBtn = screen.getByRole("button", { name: /Save Document/i });
+    expect(saveBtn).toBeDisabled();
+
     const titleInput = screen.getByDisplayValue("Schema Editor");
     await fireEvent.input(titleInput, {
       target: { value: "Visual Schema Builder" },
     });
+
+    expect(saveBtn).toBeEnabled();
 
     // Shows live slug rename badge
     expect(
@@ -68,9 +73,7 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
       screen.getByText("/features/visual-schema-builder.md")
     ).toBeInTheDocument();
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: /Save Document/i })
-    );
+    await fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(onSaveDocument).toHaveBeenCalledWith(
@@ -80,11 +83,12 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
           title: "Visual Schema Builder",
         })
       );
+      expect(saveBtn).toBeDisabled();
     });
   });
 
   it("displays incoming 'Referenced By' links and blocks deletion with referential integrity modal", async () => {
-    const onDeleteDocument = vi.fn(async () => {});
+    const onDeleteDocument = vi.fn(async () => { });
 
     render(() => (
       <DocumentEditorView
@@ -95,8 +99,8 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         onSelectDocument={vi.fn()}
         onSaveDocument={vi.fn(async () => "schema-editor.md")}
         onDeleteDocument={onDeleteDocument}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
@@ -137,7 +141,7 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
 
   it("supports Guided Remediation Queue ('Save & Next Invalid') and Bulk Property Assignment", async () => {
     const onSaveDocument = vi.fn(async () => "markdown-rendering.md");
-    const onBatchUpdateProperty = vi.fn(async () => {});
+    const onBatchUpdateProperty = vi.fn(async () => { });
 
     render(() => (
       <DocumentEditorView
@@ -147,8 +151,8 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="markdown-rendering.md"
         onSelectDocument={vi.fn()}
         onSaveDocument={onSaveDocument}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
         onBatchUpdateProperty={onBatchUpdateProperty}
         remediationQueueActive={true}
         onExitRemediationQueue={vi.fn()}
@@ -176,9 +180,9 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="markdown-rendering.md"
         onSelectDocument={vi.fn()}
         onSaveDocument={vi.fn(async () => "markdown-rendering.md")}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
@@ -240,9 +244,9 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="schema-editor.md"
         onSelectDocument={vi.fn()}
         onSaveDocument={vi.fn(async () => "schema-editor.md")}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
@@ -273,9 +277,9 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="schema-editor.md"
         onSelectDocument={onSelectDocument}
         onSaveDocument={vi.fn(async () => "schema-editor.md")}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
