@@ -11,8 +11,22 @@ import {
   Settings,
   RefreshCw,
   Plus,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-solid";
 import { api } from "./api";
+import {
+  canNavigateBack,
+  canNavigateForward,
+  createHistoryState,
+  pruneHistory,
+  pushHistoryLocation,
+  renameDocumentInHistory,
+  renameTableInHistory,
+  stepHistoryBack,
+  stepHistoryForward,
+  type NavigationHistoryState,
+} from "./utils/navigationHistory";
 import { SchemaBuilderView } from "./components/SchemaBuilderView";
 import { DocumentEditorView } from "./components/DocumentEditorView";
 import { ValidationDrawer } from "./components/ValidationDrawer";
@@ -50,6 +64,26 @@ export default function App() {
   const [settingsModalOpen, setSettingsModalOpen] = createSignal(false);
   const [externalSyncNotice, setExternalSyncNotice] = createSignal(false);
   const [loadingError, setLoadingError] = createSignal<string | null>(null);
+  const [navHistory, setNavHistory] = createSignal<NavigationHistoryState>(
+    createHistoryState()
+  );
+
+  const currentHistoryEntry = createMemo(() => {
+    const h = navHistory();
+    return h.index >= 0 ? h.entries[h.index] : null;
+  });
+
+  const isViewingUnsavedDraft = createMemo(
+    () =>
+      activeMode() === "data" &&
+      selectedFilename() === null &&
+      currentHistoryEntry() !== null
+  );
+
+  const canGoBack = createMemo(
+    () => isViewingUnsavedDraft() || canNavigateBack(navHistory())
+  );
+  const canGoForward = createMemo(() => canNavigateForward(navHistory()));
 
   let documentNavigationGuard: ((proceed: () => void) => void) | null = null;
   const guardDocumentNavigation = (proceed: () => void) => {
@@ -58,6 +92,67 @@ export default function App() {
     } else {
       proceed();
     }
+  };
+
+  const recordDocumentVisit = (model: string, filename: string | null) => {
+    if (!filename) return;
+    setNavHistory((prev) => pushHistoryLocation(prev, { model, filename }));
+  };
+
+  const selectDocument = (
+    model: string,
+    filename: string | null,
+    options?: { recordHistory?: boolean; mode?: AppMode }
+  ) => {
+    if (options?.mode) {
+      setActiveMode(options.mode);
+    }
+    setSelectedTableName(model);
+    setSelectedFilename(filename);
+    if (options?.recordHistory !== false) {
+      recordDocumentVisit(model, filename);
+    }
+  };
+
+  const navigateBack = () => {
+    if (!snapshot() || !canGoBack()) return;
+    const wasDraft = isViewingUnsavedDraft();
+    guardDocumentNavigation(() => {
+      if (wasDraft) {
+        const h = navHistory();
+        const result =
+          selectedFilename() !== null
+            ? stepHistoryBack(h)
+            : { state: h, target: h.index >= 0 ? h.entries[h.index] : null };
+        if (!result.target) return;
+        setNavHistory(result.state);
+        selectDocument(result.target.model, result.target.filename, {
+          recordHistory: false,
+          mode: "data",
+        });
+        return;
+      }
+      const { state, target } = stepHistoryBack(navHistory());
+      if (!target) return;
+      setNavHistory(state);
+      selectDocument(target.model, target.filename, {
+        recordHistory: false,
+        mode: "data",
+      });
+    });
+  };
+
+  const navigateForward = () => {
+    if (!snapshot() || !canGoForward()) return;
+    guardDocumentNavigation(() => {
+      const { state, target } = stepHistoryForward(navHistory());
+      if (!target) return;
+      setNavHistory(state);
+      selectDocument(target.model, target.filename, {
+        recordHistory: false,
+        mode: "data",
+      });
+    });
   };
 
   const activeTable = createMemo<TableInfo | null>(() => {
@@ -72,7 +167,8 @@ export default function App() {
   const applySnapshot = (
     snap: ProjectSnapshot,
     preferTable?: string | null,
-    preferFile?: string | null
+    preferFile?: string | null,
+    options?: { resetHistory?: boolean }
   ) => {
     setSnapshot(snap);
     const tableTarget =
@@ -82,6 +178,18 @@ export default function App() {
       snap.tables.find((t) => t.name === "features") ||
       snap.tables[0] ||
       null;
+
+    if (options?.resetHistory) {
+      setNavHistory(createHistoryState());
+    } else {
+      const validKeys = new Set<string>();
+      for (const t of snap.tables) {
+        for (const d of t.documents) {
+          validKeys.add(`${t.name}::${d.filename}`);
+        }
+      }
+      setNavHistory((prev) => pruneHistory(prev, validKeys));
+    }
 
     if (resolvedTable) {
       setSelectedTableName(resolvedTable.name);
@@ -93,6 +201,7 @@ export default function App() {
         resolvedTable.documents[0]?.filename ||
         null;
       setSelectedFilename(resolvedFile);
+      recordDocumentVisit(resolvedTable.name, resolvedFile);
     } else {
       setSelectedTableName(null);
       setSelectedFilename(null);
@@ -102,8 +211,11 @@ export default function App() {
   const loadProjectByPath = async (path: string) => {
     setLoadingError(null);
     try {
+      const isDifferentProject = snapshot()?.root_path !== path;
       const snap = await api.openProject(path);
-      applySnapshot(snap);
+      applySnapshot(snap, undefined, undefined, {
+        resetHistory: isDifferentProject,
+      });
       const updatedUser = await api.getUserSettings();
       setUserSettings(updatedUser);
     } catch (e: any) {
@@ -113,8 +225,39 @@ export default function App() {
 
     onMount(() => {
       let unlistenFn: (() => void) | null = null;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          navigateBack();
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          navigateForward();
+        }
+      };
+      const handleMouseDown = (e: MouseEvent) => {
+        if (e.button === 3 || e.button === 4) {
+          e.preventDefault();
+        }
+      };
+      const handleMouseUp = (e: MouseEvent) => {
+        if (e.button === 3) {
+          e.preventDefault();
+          navigateBack();
+        } else if (e.button === 4) {
+          e.preventDefault();
+          navigateForward();
+        }
+      };
+      window.addEventListener("keydown", handleKeyDown);
+      window.addEventListener("mousedown", handleMouseDown);
+      window.addEventListener("mouseup", handleMouseUp);
+
       onCleanup(() => {
         if (unlistenFn) unlistenFn();
+        window.removeEventListener("keydown", handleKeyDown);
+        window.removeEventListener("mousedown", handleMouseDown);
+        window.removeEventListener("mouseup", handleMouseUp);
       });
 
       // Listen for external filesystem changes from Rust notify watcher
@@ -220,6 +363,29 @@ export default function App() {
               </button>
 
               <Show when={snapshot()}>
+                <div class="flex items-center rounded-lg border border-slate-800 bg-slate-950 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={navigateBack}
+                    disabled={!canGoBack()}
+                    class="p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                    title="Back (Alt+Left)"
+                    aria-label="Back"
+                  >
+                    <ChevronLeft class="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={navigateForward}
+                    disabled={!canGoForward()}
+                    class="border-l border-slate-800 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                    title="Forward (Alt+Right)"
+                    aria-label="Forward"
+                  >
+                    <ChevronRight class="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
                 <button
                   onClick={() =>
                     guardDocumentNavigation(async () => {
@@ -377,17 +543,21 @@ export default function App() {
                         onClick={() => {
                           if (
                             activeMode() === "data" &&
-                            activeTable()?.name === tbl.name
+                            activeTable()?.name === tbl.name &&
+                            selectedFilename() !== null
                           ) {
                             return;
                           }
                           guardDocumentNavigation(() => {
-                            if (activeMode() === "graph") {
-                              setActiveMode("data");
-                            }
-                            setSelectedTableName(tbl.name);
-                            setSelectedFilename(
-                              tbl.documents[0]?.filename || null
+                            selectDocument(
+                              tbl.name,
+                              tbl.documents[0]?.filename || null,
+                              {
+                                mode:
+                                  activeMode() === "graph"
+                                    ? "data"
+                                    : undefined,
+                              }
                             );
                           });
                         }}
@@ -449,9 +619,7 @@ export default function App() {
                     setActiveMode("schema");
                   }}
                   onOpenDocument={(model, filename) => {
-                    setSelectedTableName(model);
-                    setSelectedFilename(filename);
-                    setActiveMode("data");
+                    selectDocument(model, filename, { mode: "data" });
                   }}
                 />
               </Show>
@@ -480,6 +648,9 @@ export default function App() {
                         snapshot()!.root_path,
                         oldModel,
                         newModel
+                      );
+                      setNavHistory((prev) =>
+                        renameTableInHistory(prev, oldModel, newModel)
                       );
                       applySnapshot(snap, newModel);
                     }}
@@ -521,8 +692,7 @@ export default function App() {
                     allTables={snapshot()!.tables}
                     selectedFilename={selectedFilename()}
                     onSelectDocument={(model, filename) => {
-                      setSelectedTableName(model);
-                      setSelectedFilename(filename);
+                      selectDocument(model, filename);
                     }}
                     onSaveDocument={async (model, origFile, data) => {
                       const res = await api.saveDocument(
@@ -532,6 +702,16 @@ export default function App() {
                         data,
                         userSettings().author
                       );
+                      if (origFile && origFile !== res.saved_filename) {
+                        setNavHistory((prev) =>
+                          renameDocumentInHistory(
+                            prev,
+                            model,
+                            origFile,
+                            res.saved_filename
+                          )
+                        );
+                      }
                       applySnapshot(res.snapshot, model, res.saved_filename);
                       return res.saved_filename;
                     }}
@@ -608,9 +788,7 @@ export default function App() {
             }}
             onStartRemediationQueue={(model, firstFilename) => {
               guardDocumentNavigation(() => {
-                setSelectedTableName(model);
-                setSelectedFilename(firstFilename);
-                setActiveMode("data");
+                selectDocument(model, firstFilename, { mode: "data" });
                 setRemediationQueueActive(true);
               });
             }}
@@ -623,9 +801,7 @@ export default function App() {
                 return;
               }
               guardDocumentNavigation(() => {
-                setSelectedTableName(model);
-                setSelectedFilename(filename);
-                setActiveMode("data");
+                selectDocument(model, filename, { mode: "data" });
               });
             }}
             onResolveDanglingRef={async (

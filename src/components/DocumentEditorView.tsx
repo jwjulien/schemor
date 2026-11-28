@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import {
   Plus,
   Search,
@@ -112,6 +112,9 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
   let docActionsMenuRef: HTMLDivElement | undefined;
 
   const guardNavigation = (proceed: () => void) => {
+    if (pendingNavigation()) {
+      return;
+    }
     if (!dirty()) {
       proceed();
       return;
@@ -286,6 +289,14 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
     return props.table.documents.find((d) => d.filename === fname) || null;
   });
 
+  // Exit draft mode whenever an external navigation selects a concrete document
+  createEffect(() => {
+    const fname = props.selectedFilename;
+    if (fname && !prefillNextNewDoc()) {
+      setIsCreatingNew(false);
+    }
+  });
+
   // Initialize formData when activeDoc or isCreatingNew changes
   createEffect(() => {
     const doc = activeDoc();
@@ -298,7 +309,12 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
       if (props.remediationQueueActive) {
         setViewMode("edit");
       }
-    } else if (!isCreatingNew() && props.table.documents.length > 0 && !props.selectedFilename) {
+    } else if (
+      !isCreatingNew() &&
+      !prefillNextNewDoc() &&
+      props.table.documents.length > 0 &&
+      !props.selectedFilename
+    ) {
       props.onSelectDocument(
         props.table.name,
         props.table.documents[0].filename
@@ -335,6 +351,9 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
     setViewMode("split");
     setDirty(true);
     setErrorMsg(null);
+    if (props.selectedFilename !== null) {
+      props.onSelectDocument(props.table.name, null);
+    }
   };
 
   // Apply prefill if navigated from "+ Add Related <ChildTable>"
@@ -423,14 +442,17 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
 
   const handleConfirmDiscardAndNavigate = () => {
     const action = pendingNavigation();
-    setPendingNavigation(null);
-    const doc = activeDoc();
-    if (doc) {
-      setFormData(JSON.parse(JSON.stringify(doc.data || {})));
-    }
-    setDirty(false);
-    setErrorMsg(null);
-    action?.();
+    batch(() => {
+      setPendingNavigation(null);
+      setIsCreatingNew(false);
+      const doc = activeDoc();
+      if (doc) {
+        setFormData(JSON.parse(JSON.stringify(doc.data || {})));
+      }
+      setDirty(false);
+      setErrorMsg(null);
+      action?.();
+    });
   };
 
   const handleConfirmSaveAndNavigate = async () => {
