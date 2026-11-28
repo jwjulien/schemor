@@ -3,6 +3,7 @@ name = "schemor"
 version = "0.1.0"
 description = "Schema-aware, git-friendly relational flat-file data model editor"
 authors = ["jared"]
+license = "MIT"
 edition = "2021"
 
 [lib]
