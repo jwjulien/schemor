@@ -223,302 +223,302 @@ export default function App() {
     }
   };
 
-    onMount(() => {
-      let unlistenFn: (() => void) | null = null;
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          navigateBack();
-        } else if (e.key === "ArrowRight") {
-          e.preventDefault();
-          navigateForward();
-        }
-      };
-      const handleMouseDown = (e: MouseEvent) => {
-        if (e.button === 3 || e.button === 4) {
-          e.preventDefault();
-        }
-      };
-      const handleMouseUp = (e: MouseEvent) => {
-        if (e.button === 3) {
-          e.preventDefault();
-          navigateBack();
-        } else if (e.button === 4) {
-          e.preventDefault();
-          navigateForward();
-        }
-      };
-      window.addEventListener("keydown", handleKeyDown);
-      window.addEventListener("mousedown", handleMouseDown);
-      window.addEventListener("mouseup", handleMouseUp);
-
-      onCleanup(() => {
-        if (unlistenFn) unlistenFn();
-        window.removeEventListener("keydown", handleKeyDown);
-        window.removeEventListener("mousedown", handleMouseDown);
-        window.removeEventListener("mouseup", handleMouseUp);
-      });
-
-      // Listen for external filesystem changes from Rust notify watcher
-          listen("project:files-changed", async () => {
-            const current = snapshot();
-            if (!current) return;
-            const refreshed = await api.reloadProject(current.root_path);
-            applySnapshot(refreshed);
-            setExternalSyncNotice(true);
-            setTimeout(() => setExternalSyncNotice(false), 3000);
-          })
-            .then((unlisten) => {
-              unlistenFn = unlisten;
-            })
-            .catch(() => {
-              // Ignore if running in browser preview without Tauri event loop
-            });
-
-        (async () => {
-          try {
-            const usr = await api.getUserSettings();
-            setUserSettings(usr);
-            if (usr.recent_projects.length > 0) {
-              await loadProjectByPath(usr.recent_projects[0]);
-            }
-          } catch (e: any) {
-            setLoadingError(
-              `Unable to connect to Tauri backend (${String(
-                e
-              )}). Launch with 'npm run tauri dev'.`
-            );
-          }
-        })();
-      });
-
-    const handleBrowseProjectDirectory = async () => {
-      const picked = await api.pickProjectDirectory();
-      if (picked) {
-        await loadProjectByPath(picked);
+  onMount(() => {
+    let unlistenFn: (() => void) | null = null;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        navigateBack();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        navigateForward();
       }
     };
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault();
+      }
+    };
+    const handleMouseUp = (e: MouseEvent) => {
+      if (e.button === 3) {
+        e.preventDefault();
+        navigateBack();
+      } else if (e.button === 4) {
+        e.preventDefault();
+        navigateForward();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("mouseup", handleMouseUp);
 
-    const totalHealthCount = createMemo(() => {
-      const snap = snapshot();
-      if (!snap) return 0;
-      return snap.issues.length + snap.orphaned_images.length;
+    onCleanup(() => {
+      if (unlistenFn) unlistenFn();
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("mouseup", handleMouseUp);
     });
 
-    return (
-      <div class="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-        {/* Top Application Bar */}
-        <header class="flex h-14 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-4">
-          {/* Left: Brand & Project Selector */}
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-2">
-              <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white shadow-inner">
-                <Database class="h-4 w-4" />
-              </div>
-              <span class="text-sm font-bold tracking-tight text-slate-100">
-                Schemor
-              </span>
+    // Listen for external filesystem changes from Rust notify watcher
+    listen("project:files-changed", async () => {
+      const current = snapshot();
+      if (!current) return;
+      const refreshed = await api.reloadProject(current.root_path);
+      applySnapshot(refreshed);
+      setExternalSyncNotice(true);
+      setTimeout(() => setExternalSyncNotice(false), 3000);
+    })
+      .then((unlisten) => {
+        unlistenFn = unlisten;
+      })
+      .catch(() => {
+        // Ignore if running in browser preview without Tauri event loop
+      });
+
+    (async () => {
+      try {
+        const usr = await api.getUserSettings();
+        setUserSettings(usr);
+        if (usr.recent_projects.length > 0) {
+          await loadProjectByPath(usr.recent_projects[0]);
+        }
+      } catch (e: any) {
+        setLoadingError(
+          `Unable to connect to Tauri backend (${String(
+            e
+          )}). Launch with 'npm run tauri dev'.`
+        );
+      }
+    })();
+  });
+
+  const handleBrowseProjectDirectory = async () => {
+    const picked = await api.pickProjectDirectory();
+    if (picked) {
+      await loadProjectByPath(picked);
+    }
+  };
+
+  const totalHealthCount = createMemo(() => {
+    const snap = snapshot();
+    if (!snap) return 0;
+    return snap.issues.length + snap.orphaned_images.length;
+  });
+
+  return (
+    <div class="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+      {/* Top Application Bar */}
+      <header class="flex h-14 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-4">
+        {/* Left: Brand & Project Selector */}
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2">
+            <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white shadow-inner">
+              <Database class="h-4 w-4" />
             </div>
+            <span class="text-sm font-bold tracking-tight text-slate-100">
+              Schemor
+            </span>
+          </div>
 
-            <div class="h-5 w-px bg-slate-800" />
+          <div class="h-5 w-px bg-slate-800" />
 
-            {/* Active Project Dropdown + Open Folder */}
-            <div class="flex items-center gap-1.5">
-              <Show when={userSettings().recent_projects.length > 0}>
-                <select
-                  value={snapshot()?.root_path || ""}
-                  onChange={(e) => {
-                    const nextPath = e.currentTarget.value;
-                    if (nextPath && nextPath !== snapshot()?.root_path) {
-                      e.currentTarget.value = snapshot()?.root_path || "";
-                      guardDocumentNavigation(() =>
-                        loadProjectByPath(nextPath)
-                      );
-                    }
-                  }}
-                  class="max-w-xs truncate rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
+          {/* Active Project Dropdown + Open Folder */}
+          <div class="flex items-center gap-1.5">
+            <Show when={userSettings().recent_projects.length > 0}>
+              <select
+                value={snapshot()?.root_path || ""}
+                onChange={(e) => {
+                  const nextPath = e.currentTarget.value;
+                  if (nextPath && nextPath !== snapshot()?.root_path) {
+                    e.currentTarget.value = snapshot()?.root_path || "";
+                    guardDocumentNavigation(() =>
+                      loadProjectByPath(nextPath)
+                    );
+                  }
+                }}
+                class="max-w-xs truncate rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
+              >
+                <For each={userSettings().recent_projects}>
+                  {(projPath) => (
+                    <option value={projPath}>
+                      {snapshot()?.root_path === projPath
+                        ? `${snapshot()!.config.name} (${projPath})`
+                        : projPath}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Show>
+
+            <button
+              onClick={() =>
+                guardDocumentNavigation(() => handleBrowseProjectDirectory())
+              }
+              class="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100"
+              title="Open or Initialize a Project Folder"
+            >
+              <FolderOpen class="h-3.5 w-3.5 text-indigo-400" />
+              Open Folder...
+            </button>
+
+            <Show when={snapshot()}>
+              <div class="flex items-center rounded-lg border border-slate-800 bg-slate-950 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={navigateBack}
+                  disabled={!canGoBack()}
+                  class="p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                  title="Back (Alt+Left)"
+                  aria-label="Back"
                 >
-                  <For each={userSettings().recent_projects}>
-                    {(projPath) => (
-                      <option value={projPath}>
-                        {snapshot()?.root_path === projPath
-                          ? `${snapshot()!.config.name} (${projPath})`
-                          : projPath}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </Show>
+                  <ChevronLeft class="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={navigateForward}
+                  disabled={!canGoForward()}
+                  class="border-l border-slate-800 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                  title="Forward (Alt+Right)"
+                  aria-label="Forward"
+                >
+                  <ChevronRight class="h-3.5 w-3.5" />
+                </button>
+              </div>
 
               <button
                 onClick={() =>
-                  guardDocumentNavigation(() => handleBrowseProjectDirectory())
+                  guardDocumentNavigation(async () => {
+                    const snap = await api.reloadProject(
+                      snapshot()!.root_path
+                    );
+                    applySnapshot(snap);
+                  })
                 }
-                class="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100"
-                title="Open or Initialize a Project Folder"
+                class="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                title="Reload Project from Disk"
               >
-                <FolderOpen class="h-3.5 w-3.5 text-indigo-400" />
-                Open Folder...
+                <RefreshCw class="h-3.5 w-3.5" />
               </button>
-
-              <Show when={snapshot()}>
-                <div class="flex items-center rounded-lg border border-slate-800 bg-slate-950 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={navigateBack}
-                    disabled={!canGoBack()}
-                    class="p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
-                    title="Back (Alt+Left)"
-                    aria-label="Back"
-                  >
-                    <ChevronLeft class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={navigateForward}
-                    disabled={!canGoForward()}
-                    class="border-l border-slate-800 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
-                    title="Forward (Alt+Right)"
-                    aria-label="Forward"
-                  >
-                    <ChevronRight class="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <button
-                  onClick={() =>
-                    guardDocumentNavigation(async () => {
-                      const snap = await api.reloadProject(
-                        snapshot()!.root_path
-                      );
-                      applySnapshot(snap);
-                    })
-                  }
-                  class="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-                  title="Reload Project from Disk"
-                >
-                  <RefreshCw class="h-3.5 w-3.5" />
-                </button>
-              </Show>
-            </div>
-
-            <Show when={externalSyncNotice()}>
-              <span class="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300 border border-indigo-500/30">
-                Synced external disk changes
-              </span>
             </Show>
           </div>
 
-          {/* Center: Primary Mode Switcher (Data Entry | Schema Definition | Relationship Graph) */}
-          <Show when={snapshot()}>
-            <div class="flex items-center rounded-xl border border-slate-800 bg-slate-950 p-1">
-              <button
-                onClick={() => setActiveMode("data")}
-                class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "data"
-                    ? "bg-indigo-600 text-white shadow"
-                    : "text-slate-400 hover:text-slate-200"
-                  }`}
-              >
-                <FileText class="h-3.5 w-3.5" />
-                Data Entry
-              </button>
-              <button
-                onClick={() => {
-                  if (activeMode() !== "schema") {
-                    guardDocumentNavigation(() => setActiveMode("schema"));
-                  }
-                }}
-                class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "schema"
-                    ? "bg-indigo-600 text-white shadow"
-                    : "text-slate-400 hover:text-slate-200"
-                  }`}
-              >
-                <Layers class="h-3.5 w-3.5" />
-                Schema Editor
-              </button>
-              <button
-                onClick={() => {
-                  if (activeMode() !== "graph") {
-                    guardDocumentNavigation(() => setActiveMode("graph"));
-                  }
-                }}
-                class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "graph"
-                    ? "bg-indigo-600 text-white shadow"
-                    : "text-slate-400 hover:text-slate-200"
-                  }`}
-              >
-                <GitBranch class="h-3.5 w-3.5" />
-                Relationship Graph
-              </button>
-            </div>
+          <Show when={externalSyncNotice()}>
+            <span class="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300 border border-indigo-500/30">
+              Synced external disk changes
+            </span>
           </Show>
+        </div>
 
-          {/* Right: Project Health Badge & Settings */}
-          <div class="flex items-center gap-2">
-            <Show when={snapshot()}>
-              <button
-                onClick={() => setHealthDrawerOpen(true)}
-                class={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${totalHealthCount() > 0
-                    ? "border-amber-500/40 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50"
-                    : "border-emerald-500/30 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40"
-                  }`}
-              >
-                <Show
-                  when={totalHealthCount() > 0}
-                  fallback={<CheckCircle2 class="h-3.5 w-3.5" />}
-                >
-                  <AlertTriangle class="h-3.5 w-3.5" />
-                </Show>
-                {totalHealthCount() > 0
-                  ? `${totalHealthCount()} Validation Issue(s)`
-                  : "Project Valid"}
-              </button>
-
-              <button
-                onClick={() => setSettingsModalOpen(true)}
-                class="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
-                title="Project & User Settings (schemor.json Shared Properties)"
-              >
-                <Settings class="h-3.5 w-3.5" />
-                Settings
-              </button>
-            </Show>
+        {/* Center: Primary Mode Switcher (Data Entry | Schema Definition | Relationship Graph) */}
+        <Show when={snapshot()}>
+          <div class="flex items-center rounded-xl border border-slate-800 bg-slate-950 p-1">
+            <button
+              onClick={() => setActiveMode("data")}
+              class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "data"
+                ? "bg-indigo-600 text-white shadow"
+                : "text-slate-400 hover:text-slate-200"
+                }`}
+            >
+              <FileText class="h-3.5 w-3.5" />
+              Data Entry
+            </button>
+            <button
+              onClick={() => {
+                if (activeMode() !== "schema") {
+                  guardDocumentNavigation(() => setActiveMode("schema"));
+                }
+              }}
+              class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "schema"
+                ? "bg-indigo-600 text-white shadow"
+                : "text-slate-400 hover:text-slate-200"
+                }`}
+            >
+              <Layers class="h-3.5 w-3.5" />
+              Schema Editor
+            </button>
+            <button
+              onClick={() => {
+                if (activeMode() !== "graph") {
+                  guardDocumentNavigation(() => setActiveMode("graph"));
+                }
+              }}
+              class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "graph"
+                ? "bg-indigo-600 text-white shadow"
+                : "text-slate-400 hover:text-slate-200"
+                }`}
+            >
+              <GitBranch class="h-3.5 w-3.5" />
+              Relationship Graph
+            </button>
           </div>
-        </header>
+        </Show>
 
-        {/* Main Workspace Area */}
-        <div class="flex flex-1 overflow-hidden">
-          <Show
-            when={snapshot()}
-            fallback={
-              <div class="flex flex-1 flex-col items-center justify-center p-12 text-center">
-                <Database class="h-12 w-12 text-indigo-400 mb-4" />
-                <h1 class="text-xl font-bold text-slate-100 mb-2">
-                  Welcome to Schemor Editor
-                </h1>
-                <p class="max-w-md text-xs text-slate-400 mb-6 leading-relaxed">
-                  Open a project directory containing <code>schemor.json</code>{" "}
-                  (or any folder to initialize a new flat-file relational
-                  database).
-                </p>
-                <Show when={loadingError()}>
-                  <div class="mb-4 max-w-lg rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200">
-                    {loadingError()}
-                  </div>
-                </Show>
-                <button
-                  onClick={handleBrowseProjectDirectory}
-                  class="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-indigo-500"
-                >
-                  <FolderOpen class="h-4 w-4" />
-                  Open Project Directory...
-                </button>
-              </div>
-            }
-          >
-            {/* Left Tables Sidebar */}
-            <aside class="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-slate-900/80">
+        {/* Right: Project Health Badge & Settings */}
+        <div class="flex items-center gap-2">
+          <Show when={snapshot()}>
+            <button
+              onClick={() => setHealthDrawerOpen(true)}
+              class={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${totalHealthCount() > 0
+                ? "border-amber-500/40 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50"
+                : "border-emerald-500/30 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40"
+                }`}
+            >
+              <Show
+                when={totalHealthCount() > 0}
+                fallback={<CheckCircle2 class="h-3.5 w-3.5" />}
+              >
+                <AlertTriangle class="h-3.5 w-3.5" />
+              </Show>
+              {totalHealthCount() > 0
+                ? `${totalHealthCount()} Validation Issue(s)`
+                : "Project Valid"}
+            </button>
+
+            <button
+              onClick={() => setSettingsModalOpen(true)}
+              class="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              title="Project & User Settings (schemor.json Shared Properties)"
+            >
+              <Settings class="h-3.5 w-3.5" />
+              Settings
+            </button>
+          </Show>
+        </div>
+      </header>
+
+      {/* Main Workspace Area */}
+      <div class="flex flex-1 overflow-hidden">
+        <Show
+          when={snapshot()}
+          fallback={
+            <div class="flex flex-1 flex-col items-center justify-center p-12 text-center">
+              <Database class="h-12 w-12 text-indigo-400 mb-4" />
+              <h1 class="text-xl font-bold text-slate-100 mb-2">
+                Welcome to Schemor Editor
+              </h1>
+              <p class="max-w-md text-xs text-slate-400 mb-6 leading-relaxed">
+                Open a project directory containing <code>schemor.json</code>{" "}
+                (or any folder to initialize a new flat-file relational
+                database).
+              </p>
+              <Show when={loadingError()}>
+                <div class="mb-4 max-w-lg rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200">
+                  {loadingError()}
+                </div>
+              </Show>
+              <button
+                onClick={handleBrowseProjectDirectory}
+                class="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-indigo-500"
+              >
+                <FolderOpen class="h-4 w-4" />
+                Open Project Directory...
+              </button>
+            </div>
+          }
+        >
+          {/* Left Tables Sidebar */}
+            <aside class="flex w-44 lg:w-56 shrink-0 flex-col border-r border-slate-800 bg-slate-900/80">
               <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Tables ({snapshot()!.tables.length})
@@ -562,16 +562,16 @@ export default function App() {
                           });
                         }}
                         class={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${isSelected()
-                            ? "bg-indigo-600 text-white font-semibold shadow-sm"
-                            : "text-slate-300 hover:bg-slate-800/70"
+                          ? "bg-indigo-600 text-white font-semibold shadow-sm"
+                          : "text-slate-300 hover:bg-slate-800/70"
                           }`}
                       >
                         <div class="flex items-center gap-2 min-w-0">
                           <span class="truncate capitalize">{tbl.name}</span>
                           <span
                             class={`rounded px-1 py-0.2 font-mono text-[9px] uppercase ${isSelected()
-                                ? "bg-indigo-700 text-indigo-100"
-                                : "bg-slate-800 text-slate-400"
+                              ? "bg-indigo-700 text-indigo-100"
+                              : "bg-slate-800 text-slate-400"
                               }`}
                           >
                             {tbl.format}
@@ -610,262 +610,262 @@ export default function App() {
             </aside>
 
             {/* Active Workspace View */}
-            <main class="flex-1 overflow-hidden">
-              <Show when={activeMode() === "graph"}>
-                <RelationshipGraphView
-                  tables={snapshot()!.tables}
-                  onOpenTableSchema={(model) => {
-                    setSelectedTableName(model);
-                    setActiveMode("schema");
-                  }}
-                  onOpenDocument={(model, filename) => {
-                    selectDocument(model, filename, { mode: "data" });
-                  }}
-                />
-              </Show>
-
-              <Show when={activeMode() !== "graph" && activeTable()}>
-                <Show when={activeMode() === "schema"}>
-                  <SchemaBuilderView
-                    table={activeTable()!}
-                    allTables={snapshot()!.tables}
-                    projectConfig={snapshot()!.config}
-                    onSaveSchema={async (
-                      model: string,
-                      schema: Record<string, any>,
-                      migrations: PropertyMigrationOp[]
-                    ) => {
-                      const snap = await api.saveSchemaWithMigrations(
-                        snapshot()!.root_path,
-                        model,
-                        schema,
-                        migrations
-                      );
-                      applySnapshot(snap, model);
+              <main class="flex-1 min-w-0 overflow-hidden">
+                <Show when={activeMode() === "graph"}>
+                  <RelationshipGraphView
+                    tables={snapshot()!.tables}
+                    onOpenTableSchema={(model) => {
+                      setSelectedTableName(model);
+                      setActiveMode("schema");
                     }}
-                    onRenameTable={async (oldModel: string, newModel: string) => {
-                      const snap = await api.renameExistingTable(
-                        snapshot()!.root_path,
-                        oldModel,
-                        newModel
-                      );
-                      setNavHistory((prev) =>
-                        renameTableInHistory(prev, oldModel, newModel)
-                      );
-                      applySnapshot(snap, newModel);
-                    }}
-                    onDeleteTable={async (model: string, force: boolean) => {
-                      const snap = await api.deleteExistingTable(
-                        snapshot()!.root_path,
-                        model,
-                        force
-                      );
-                      applySnapshot(snap);
-                    }}
-                    onPromoteSharedProperty={async (
-                      key: string,
-                      propSchema: Record<string, any>
-                    ) => {
-                      const cfg: ProjectConfig = JSON.parse(
-                        JSON.stringify(snapshot()!.config)
-                      );
-                      if (!cfg.shared_properties) cfg.shared_properties = {};
-                      const cleanSchema = { ...propSchema };
-                      delete cleanSchema["x-schemor-shared"];
-                      cfg.shared_properties[key] = {
-                        default_on_new_tables: true,
-                        schema: cleanSchema,
-                      };
-                      const snap = await api.saveProjectSettings(
-                        snapshot()!.root_path,
-                        cfg
-                      );
-                      applySnapshot(snap, activeTable()!.name);
+                    onOpenDocument={(model, filename) => {
+                      selectDocument(model, filename, { mode: "data" });
                     }}
                   />
                 </Show>
 
-                <Show when={activeMode() === "data"}>
-                  <DocumentEditorView
-                    projectRoot={snapshot()!.root_path}
-                    table={activeTable()!}
-                    allTables={snapshot()!.tables}
-                    selectedFilename={selectedFilename()}
-                    onSelectDocument={(model, filename) => {
-                      selectDocument(model, filename);
-                    }}
-                    onSaveDocument={async (model, origFile, data) => {
-                      const res = await api.saveDocument(
-                        snapshot()!.root_path,
-                        model,
-                        origFile,
-                        data,
-                        userSettings().author
-                      );
-                      if (origFile && origFile !== res.saved_filename) {
-                        setNavHistory((prev) =>
-                          renameDocumentInHistory(
-                            prev,
-                            model,
-                            origFile,
-                            res.saved_filename
-                          )
+                <Show when={activeMode() !== "graph" && activeTable()}>
+                  <Show when={activeMode() === "schema"}>
+                    <SchemaBuilderView
+                      table={activeTable()!}
+                      allTables={snapshot()!.tables}
+                      projectConfig={snapshot()!.config}
+                      onSaveSchema={async (
+                        model: string,
+                        schema: Record<string, any>,
+                        migrations: PropertyMigrationOp[]
+                      ) => {
+                        const snap = await api.saveSchemaWithMigrations(
+                          snapshot()!.root_path,
+                          model,
+                          schema,
+                          migrations
                         );
-                      }
-                      applySnapshot(res.snapshot, model, res.saved_filename);
-                      return res.saved_filename;
-                    }}
-                    onDeleteDocument={async (model, filename, mode) => {
-                      const snap = await api.deleteDocument(
-                        snapshot()!.root_path,
-                        model,
-                        filename,
-                        mode,
-                        userSettings().author
-                      );
-                      applySnapshot(snap, model, null);
-                    }}
-                    onAdoptDocument={async (model, filename) => {
-                      const snap = await api.adoptDocument(
-                        snapshot()!.root_path,
-                        model,
-                        filename,
-                        userSettings().author
-                      );
-                      applySnapshot(snap, model);
-                    }}
-                    onBatchUpdateProperty={async (
-                      model,
-                      filenames,
-                      property,
-                      value
-                    ) => {
-                      const snap = await api.batchUpdateProperty(
-                        snapshot()!.root_path,
+                        applySnapshot(snap, model);
+                      }}
+                      onRenameTable={async (oldModel: string, newModel: string) => {
+                        const snap = await api.renameExistingTable(
+                          snapshot()!.root_path,
+                          oldModel,
+                          newModel
+                        );
+                        setNavHistory((prev) =>
+                          renameTableInHistory(prev, oldModel, newModel)
+                        );
+                        applySnapshot(snap, newModel);
+                      }}
+                      onDeleteTable={async (model: string, force: boolean) => {
+                        const snap = await api.deleteExistingTable(
+                          snapshot()!.root_path,
+                          model,
+                          force
+                        );
+                        applySnapshot(snap);
+                      }}
+                      onPromoteSharedProperty={async (
+                        key: string,
+                        propSchema: Record<string, any>
+                      ) => {
+                        const cfg: ProjectConfig = JSON.parse(
+                          JSON.stringify(snapshot()!.config)
+                        );
+                        if (!cfg.shared_properties) cfg.shared_properties = {};
+                        const cleanSchema = { ...propSchema };
+                        delete cleanSchema["x-schemor-shared"];
+                        cfg.shared_properties[key] = {
+                          default_on_new_tables: true,
+                          schema: cleanSchema,
+                        };
+                        const snap = await api.saveProjectSettings(
+                          snapshot()!.root_path,
+                          cfg
+                        );
+                        applySnapshot(snap, activeTable()!.name);
+                      }}
+                    />
+                  </Show>
+
+                  <Show when={activeMode() === "data"}>
+                    <DocumentEditorView
+                      projectRoot={snapshot()!.root_path}
+                      table={activeTable()!}
+                      allTables={snapshot()!.tables}
+                      selectedFilename={selectedFilename()}
+                      onSelectDocument={(model, filename) => {
+                        selectDocument(model, filename);
+                      }}
+                      onSaveDocument={async (model, origFile, data) => {
+                        const res = await api.saveDocument(
+                          snapshot()!.root_path,
+                          model,
+                          origFile,
+                          data,
+                          userSettings().author
+                        );
+                        if (origFile && origFile !== res.saved_filename) {
+                          setNavHistory((prev) =>
+                            renameDocumentInHistory(
+                              prev,
+                              model,
+                              origFile,
+                              res.saved_filename
+                            )
+                          );
+                        }
+                        applySnapshot(res.snapshot, model, res.saved_filename);
+                        return res.saved_filename;
+                      }}
+                      onDeleteDocument={async (model, filename, mode) => {
+                        const snap = await api.deleteDocument(
+                          snapshot()!.root_path,
+                          model,
+                          filename,
+                          mode,
+                          userSettings().author
+                        );
+                        applySnapshot(snap, model, null);
+                      }}
+                      onAdoptDocument={async (model, filename) => {
+                        const snap = await api.adoptDocument(
+                          snapshot()!.root_path,
+                          model,
+                          filename,
+                          userSettings().author
+                        );
+                        applySnapshot(snap, model);
+                      }}
+                      onBatchUpdateProperty={async (
                         model,
                         filenames,
                         property,
-                        value,
-                        userSettings().author
-                      );
-                      applySnapshot(snap, model);
-                    }}
-                    remediationQueueActive={remediationQueueActive()}
-                    onExitRemediationQueue={() =>
-                      setRemediationQueueActive(false)
-                    }
-                    onRegisterNavigationGuard={(guard) => {
-                      documentNavigationGuard = guard;
-                    }}
-                  />
+                        value
+                      ) => {
+                        const snap = await api.batchUpdateProperty(
+                          snapshot()!.root_path,
+                          model,
+                          filenames,
+                          property,
+                          value,
+                          userSettings().author
+                        );
+                        applySnapshot(snap, model);
+                      }}
+                      remediationQueueActive={remediationQueueActive()}
+                      onExitRemediationQueue={() =>
+                        setRemediationQueueActive(false)
+                      }
+                      onRegisterNavigationGuard={(guard) => {
+                        documentNavigationGuard = guard;
+                      }}
+                    />
+                  </Show>
                 </Show>
-              </Show>
-            </main>
-          </Show>
-        </div>
+              </main>
+            </Show>
+          </div>
 
-        {/* Validation & Health Drawer */}
-        <Show when={snapshot()}>
-          <ValidationDrawer
-            open={healthDrawerOpen()}
-            snapshot={snapshot()!}
-            onClose={() => setHealthDrawerOpen(false)}
-            onAdoptAll={async () => {
-              const snap = await api.adoptAllDocuments(
-                snapshot()!.root_path,
-                userSettings().author
-              );
-              applySnapshot(snap);
-            }}
-            onAdoptSingle={async (model, filename) => {
-              const snap = await api.adoptDocument(
-                snapshot()!.root_path,
-                model,
-                filename,
-                userSettings().author
-              );
-              applySnapshot(snap, model);
-            }}
-            onStartRemediationQueue={(model, firstFilename) => {
-              guardDocumentNavigation(() => {
-                selectDocument(model, firstFilename, { mode: "data" });
-                setRemediationQueueActive(true);
-              });
-            }}
-            onJumpToDocument={(model, filename) => {
-              if (
-                activeMode() === "data" &&
-                activeTable()?.name === model &&
-                selectedFilename() === filename
-              ) {
-                return;
-              }
-              guardDocumentNavigation(() => {
-                selectDocument(model, filename, { mode: "data" });
-              });
-            }}
-            onResolveDanglingRef={async (
-              model,
-              filename,
-              property,
-              danglingUuid,
-              replacementUuid
-            ) => {
-              const snap = await api.resolveDanglingRef(
-                snapshot()!.root_path,
+          {/* Validation & Health Drawer */}
+          <Show when={snapshot()}>
+            <ValidationDrawer
+              open={healthDrawerOpen()}
+              snapshot={snapshot()!}
+              onClose={() => setHealthDrawerOpen(false)}
+              onAdoptAll={async () => {
+                const snap = await api.adoptAllDocuments(
+                  snapshot()!.root_path,
+                  userSettings().author
+                );
+                applySnapshot(snap);
+              }}
+              onAdoptSingle={async (model, filename) => {
+                const snap = await api.adoptDocument(
+                  snapshot()!.root_path,
+                  model,
+                  filename,
+                  userSettings().author
+                );
+                applySnapshot(snap, model);
+              }}
+              onStartRemediationQueue={(model, firstFilename) => {
+                guardDocumentNavigation(() => {
+                  selectDocument(model, firstFilename, { mode: "data" });
+                  setRemediationQueueActive(true);
+                });
+              }}
+              onJumpToDocument={(model, filename) => {
+                if (
+                  activeMode() === "data" &&
+                  activeTable()?.name === model &&
+                  selectedFilename() === filename
+                ) {
+                  return;
+                }
+                guardDocumentNavigation(() => {
+                  selectDocument(model, filename, { mode: "data" });
+                });
+              }}
+              onResolveDanglingRef={async (
                 model,
                 filename,
                 property,
                 danglingUuid,
-                replacementUuid,
-                userSettings().author
-              );
-              applySnapshot(snap, model, filename);
-            }}
-            onDeleteOrphanedImages={async (paths) => {
-              const snap = await api.deleteOrphanedImages(
-                snapshot()!.root_path,
-                paths
-              );
-              applySnapshot(snap);
-            }}
-          />
+                replacementUuid
+              ) => {
+                const snap = await api.resolveDanglingRef(
+                  snapshot()!.root_path,
+                  model,
+                  filename,
+                  property,
+                  danglingUuid,
+                  replacementUuid,
+                  userSettings().author
+                );
+                applySnapshot(snap, model, filename);
+              }}
+              onDeleteOrphanedImages={async (paths) => {
+                const snap = await api.deleteOrphanedImages(
+                  snapshot()!.root_path,
+                  paths
+                );
+                applySnapshot(snap);
+              }}
+            />
 
-          <NewTableModal
-            open={newTableModalOpen()}
-            projectConfig={snapshot()!.config}
-            onClose={() => setNewTableModalOpen(false)}
-            onCreate={async (modelName, format, selectedShared) => {
-              const snap = await api.createNewTable(
-                snapshot()!.root_path,
-                modelName,
-                format,
-                selectedShared
-              );
-              applySnapshot(snap, modelName.toLowerCase());
-              setActiveMode("schema");
-            }}
-          />
+            <NewTableModal
+              open={newTableModalOpen()}
+              projectConfig={snapshot()!.config}
+              onClose={() => setNewTableModalOpen(false)}
+              onCreate={async (modelName, format, selectedShared) => {
+                const snap = await api.createNewTable(
+                  snapshot()!.root_path,
+                  modelName,
+                  format,
+                  selectedShared
+                );
+                applySnapshot(snap, modelName.toLowerCase());
+                setActiveMode("schema");
+              }}
+            />
 
-          <SettingsModal
-            open={settingsModalOpen()}
-            projectConfig={snapshot()!.config}
-            userSettings={userSettings()}
-            onClose={() => setSettingsModalOpen(false)}
-            onSaveProjectConfig={async (cfg) => {
-              const snap = await api.saveProjectSettings(
-                snapshot()!.root_path,
-                cfg
-              );
-              applySnapshot(snap);
-            }}
-            onSaveUserSettings={async (usr) => {
-              const saved = await api.updateUserSettings(usr);
-              setUserSettings(saved);
-            }}
-          />
-        </Show>
+            <SettingsModal
+              open={settingsModalOpen()}
+              projectConfig={snapshot()!.config}
+              userSettings={userSettings()}
+              onClose={() => setSettingsModalOpen(false)}
+              onSaveProjectConfig={async (cfg) => {
+                const snap = await api.saveProjectSettings(
+                  snapshot()!.root_path,
+                  cfg
+                );
+                applySnapshot(snap);
+              }}
+              onSaveUserSettings={async (usr) => {
+                const saved = await api.updateUserSettings(usr);
+                setUserSettings(saved);
+              }}
+            />
+          </Show>
       </div>
-    );
+      );
   }
 

@@ -613,9 +613,9 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
   });
 
   return (
-    <div class="flex h-full overflow-hidden bg-slate-950">
+    <div class="flex h-full min-w-0 overflow-hidden bg-slate-950">
       {/* Left Pane: Document Browser List */}
-      <div class="flex w-80 flex-col border-r border-slate-800 bg-slate-900/50">
+      <div class="flex w-60 lg:w-72 xl:w-80 shrink-0 flex-col border-r border-slate-800 bg-slate-900/50">
         {/* Table Title & New Button */}
         <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div>
@@ -887,7 +887,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
       </div>
 
       {/* Right Pane: Document Viewer & Dynamic Form Editor */}
-      <div class="flex flex-1 flex-col overflow-hidden">
+      <div class="@container flex flex-1 min-w-0 flex-col overflow-hidden">
         <Show
           when={activeDoc() || isCreatingNew()}
           fallback={
@@ -1205,13 +1205,13 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
           </Show>
 
           {/* Main Scrollable Document Area */}
-          <div class="flex-1 overflow-y-auto p-6 space-y-6">
+          <div class="flex-1 min-w-0 overflow-y-auto p-4 @lg:p-6 space-y-5 @lg:space-y-6">
             {/* Title Input & Structured Properties Card */}
-            <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-5 space-y-4">
-              <div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-4 @lg:p-5 space-y-4">
+              <div class="min-w-0">
                 <label class="block text-xs font-semibold text-slate-300 mb-1">
                   Document Title <span class="text-rose-400">*</span>
-                  <span class="ml-2 font-normal text-slate-500">
+                  <span class="ml-2 font-normal text-slate-500 break-all">
                     (Syncs 1:1 with filename{" "}
                     <code class="font-mono text-indigo-300">
                       {computedSlugFilename()}
@@ -1224,406 +1224,415 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                   value={String(formData().title || "")}
                   onInput={(e) => updateField("title", e.currentTarget.value)}
                   placeholder="Enter a unique document title..."
-                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm font-medium text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  class="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm font-medium text-slate-100 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
               {/* Dynamic Custom Schema Fields */}
               <Show when={customProperties().length > 0}>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-800/80">
-                  <For each={customProperties()}>
-                    {(prop) => {
-                      const refTarget = () =>
-                        prop.def["x-schemor-ref"] as string | undefined;
-                      const isArrayRef = () =>
-                        Boolean(refTarget()) && prop.def.type === "array";
-                      const isSingleRef = () =>
-                        Boolean(refTarget()) && prop.def.type === "string";
-                      const isImageField = () =>
-                        prop.def["x-schemor-media"] === "image";
-                      const isMarkdownField = () =>
-                        prop.def["x-schemor-multiline"] === "markdown";
+                  <div class="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3 @6xl:grid-cols-4 gap-4 pt-2 border-t border-slate-800/80">
+                    <For each={customProperties()}>
+                      {(prop) => {
+                        const refTarget = () =>
+                          prop.def["x-schemor-ref"] as string | undefined;
+                        const isArrayRef = () =>
+                          Boolean(refTarget()) && prop.def.type === "array";
+                        const isSingleRef = () =>
+                          Boolean(refTarget()) && prop.def.type === "string";
+                        const isImageField = () =>
+                          prop.def["x-schemor-media"] === "image";
+                        const isMarkdownField = () =>
+                          prop.def["x-schemor-multiline"] === "markdown";
 
-                      const targetTableDocs = createMemo(() => {
-                        const target = refTarget();
-                        if (!target) return [];
-                        return (
-                          props.allTables.find((t) => t.name === target)
-                            ?.documents || []
-                        );
-                      });
+                        const targetTableDocs = createMemo(() => {
+                          const target = refTarget();
+                          if (!target) return [];
+                          return (
+                            props.allTables.find((t) => t.name === target)
+                              ?.documents || []
+                          );
+                        });
 
-                      const availableArrayRefDocs = createMemo(() => {
-                        const raw = formData()[prop.key];
-                        const linkedIds = new Set<string>(
-                          Array.isArray(raw) ? (raw as string[]) : []
-                        );
-                        return targetTableDocs().filter(
-                          (tdoc) => !linkedIds.has(tdoc.id)
-                        );
-                      });
+                        const availableArrayRefDocs = createMemo(() => {
+                          const raw = formData()[prop.key];
+                          const linkedIds = new Set<string>(
+                            Array.isArray(raw) ? (raw as string[]) : []
+                          );
+                          return targetTableDocs().filter(
+                            (tdoc) => !linkedIds.has(tdoc.id)
+                          );
+                        });
 
-                      const fieldTitle = () =>
-                        formatFieldTitle(prop.key, prop.def.title);
+                        const fieldTitle = () =>
+                          formatFieldTitle(prop.key, prop.def.title);
 
-                      return (
-                        <div
-                          class={
-                            isArrayRef() || isMarkdownField()
-                              ? "md:col-span-2"
-                              : ""
+                        const fieldSpanClass = () => {
+                          if (isMarkdownField()) return "min-w-0 col-span-full";
+                          if (isArrayRef()) {
+                            return "min-w-0 @xl:col-span-2 @4xl:col-span-3 @6xl:col-span-2";
                           }
-                        >
-                          <label class="flex items-center justify-between text-xs font-medium text-slate-300 mb-1">
-                            <span>
-                              <span title={prop.key}>
-                                {fieldTitle()}
-                                <Show when={prop.required}>
-                                  <span class="ml-1 text-rose-400">*</span>
-                                </Show>
-                              </span>
-                              <Show when={refTarget()}>
-                                <span class="ml-2 rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300 border border-indigo-500/30">
-                                  ref → {refTarget()}
+                          if (isSingleRef()) return "min-w-0 @xl:col-span-2";
+                          return "min-w-0";
+                        };
+
+                        return (
+                            <div class={fieldSpanClass()}>
+                              <label class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs font-medium text-slate-300 mb-1">
+                                <span class="flex flex-wrap items-center gap-y-0.5 min-w-0">
+                                  <span title={prop.key}>
+                                    {fieldTitle()}
+                                    <Show when={prop.required}>
+                                      <span class="ml-1 text-rose-400">*</span>
+                                    </Show>
+                                  </span>
+                                  <Show when={refTarget()}>
+                                    <span class="ml-2 rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300 border border-indigo-500/30">
+                                      ref → {refTarget()}
+                                    </span>
+                                  </Show>
                                 </span>
+                                <Show when={prop.def.description}>
+                                  <span
+                                    class="text-[11px] font-normal text-slate-500 truncate max-w-full @lg:max-w-xs"
+                                    title={prop.def.description}
+                                  >
+                                    {prop.def.description}
+                                  </span>
+                                </Show>
+                              </label>
+
+                              {/* 1. Enum Select */}
+                              <Show when={Array.isArray(prop.def.enum)}>
+                                <select
+                                  value={String(formData()[prop.key] ?? "")}
+                                  onChange={(e) =>
+                                    updateField(prop.key, e.currentTarget.value)
+                                  }
+                                  class="w-full min-w-0 max-w-full truncate rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                                >
+                                  <option value="">-- Select {fieldTitle()} --</option>
+                                  <For each={prop.def.enum as string[]}>
+                                    {(opt) => <option value={opt}>{opt}</option>}
+                                  </For>
+                                </select>
                               </Show>
-                            </span>
-                            <Show when={prop.def.description}>
-                              <span class="text-[11px] font-normal text-slate-500 truncate max-w-xs">
-                                {prop.def.description}
-                              </span>
-                            </Show>
-                          </label>
 
-                          {/* 1. Enum Select */}
-                          <Show when={Array.isArray(prop.def.enum)}>
-                            <select
-                              value={String(formData()[prop.key] ?? "")}
-                              onChange={(e) =>
-                                updateField(prop.key, e.currentTarget.value)
-                              }
-                              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-                            >
-                              <option value="">-- Select {fieldTitle()} --</option>
-                              <For each={prop.def.enum as string[]}>
-                                {(opt) => <option value={opt}>{opt}</option>}
-                              </For>
-                            </select>
-                          </Show>
-
-                          {/* 2. Single Reference (1:1 / n:1 UUID) */}
-                          <Show when={isSingleRef()}>
-                            <div class="flex items-center gap-2">
-                              <select
-                                value={String(formData()[prop.key] ?? "")}
-                                onChange={(e) =>
-                                  updateField(prop.key, e.currentTarget.value)
-                                }
-                                class="flex-1 rounded-lg border border-indigo-500/40 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-                              >
-                                <option value="">
-                                  -- Select {refTarget()} document --
-                                </option>
-                                <For each={targetTableDocs()}>
-                                  {(tdoc) => (
-                                    <option value={tdoc.id}>
-                                      {tdoc.title || tdoc.filename} (
-                                      {tdoc.filename})
+                              {/* 2. Single Reference (1:1 / n:1 UUID) */}
+                              <Show when={isSingleRef()}>
+                                <div class="flex items-center gap-2 min-w-0">
+                                  <select
+                                    value={String(formData()[prop.key] ?? "")}
+                                    onChange={(e) =>
+                                      updateField(prop.key, e.currentTarget.value)
+                                    }
+                                    class="min-w-0 flex-1 w-full max-w-full truncate rounded-lg border border-indigo-500/40 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                                  >
+                                    <option value="">
+                                      -- Select {refTarget()} document --
                                     </option>
-                                  )}
-                                </For>
-                              </select>
+                                    <For each={targetTableDocs()}>
+                                      {(tdoc) => (
+                                        <option value={tdoc.id}>
+                                          {tdoc.title || tdoc.filename} (
+                                          {tdoc.filename})
+                                        </option>
+                                      )}
+                                    </For>
+                                  </select>
+                                  <Show
+                                    when={
+                                      formData()[prop.key] &&
+                                      uuidLookup().has(String(formData()[prop.key]))
+                                    }
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const target = uuidLookup().get(
+                                          String(formData()[prop.key])
+                                        );
+                                        if (target) {
+                                          navigateToDocument(
+                                            target.model,
+                                            target.filename
+                                          );
+                                        }
+                                      }}
+                                      class="shrink-0 flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-950/40 px-2.5 py-1.5 text-xs text-indigo-300 hover:bg-indigo-900/50"
+                                      title="Jump to referenced document"
+                                    >
+                                      <ExternalLink class="h-3.5 w-3.5" />
+                                      Open
+                                    </button>
+                                  </Show>
+                                </div>
+                              </Show>
+
+                              {/* 3. Reference List (1:n / n:n UUID[]) */}
+                              <Show when={isArrayRef()}>
+                                <div class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/80 p-3 space-y-2">
+                                  <div class="flex flex-wrap gap-1.5 min-w-0">
+                                    <For
+                                      each={
+                                        Array.isArray(formData()[prop.key])
+                                          ? (formData()[prop.key] as string[])
+                                          : []
+                                      }
+                                      fallback={
+                                        <span class="text-xs text-slate-500">
+                                          No {refTarget()} linked yet.
+                                        </span>
+                                      }
+                                    >
+                                      {(refUuid) => {
+                                        const resolved = () =>
+                                          uuidLookup().get(refUuid);
+                                        return (
+                                          <span
+                                            class={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${resolved()
+                                              ? "border-indigo-500/40 bg-indigo-950/40 text-indigo-200"
+                                              : "border-rose-500/50 bg-rose-950/50 text-rose-200"
+                                              }`}
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const r = resolved();
+                                                if (r) {
+                                                  navigateToDocument(
+                                                    r.model,
+                                                    r.filename
+                                                  );
+                                                }
+                                              }}
+                                              class="min-w-0 hover:underline font-medium flex items-center gap-1"
+                                            >
+                                              <span class="truncate">
+                                                {resolved()
+                                                  ? resolved()!.title
+                                                  : `Dangling UUID: ${refUuid.slice(
+                                                    0,
+                                                    8
+                                                  )}...`}
+                                              </span>
+                                              <Show when={resolved()}>
+                                                <ExternalLink class="h-3 w-3 shrink-0 opacity-70" />
+                                              </Show>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const current: string[] =
+                                                  Array.isArray(formData()[prop.key])
+                                                    ? formData()[prop.key]
+                                                    : [];
+                                                updateField(
+                                                  prop.key,
+                                                  current.filter(
+                                                    (id) => id !== refUuid
+                                                  )
+                                                );
+                                              }}
+                                              class="shrink-0 text-slate-400 hover:text-rose-300"
+                                            >
+                                              <X class="h-3 w-3" />
+                                            </button>
+                                          </span>
+                                        );
+                                      }}
+                                    </For>
+                                  </div>
+
+                                  <select
+                                    onChange={(e) => {
+                                      const val = e.currentTarget.value;
+                                      if (!val) return;
+                                      const current: string[] = Array.isArray(
+                                        formData()[prop.key]
+                                      )
+                                        ? formData()[prop.key]
+                                        : [];
+                                      if (!current.includes(val)) {
+                                        updateField(prop.key, [...current, val]);
+                                      }
+                                      e.currentTarget.value = "";
+                                    }}
+                                    class="w-full min-w-0 max-w-full truncate rounded border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 focus:outline-none"
+                                  >
+                                    <option value="">
+                                      + Link a document from '{refTarget()}'...
+                                    </option>
+                                    <For each={availableArrayRefDocs()}>
+                                      {(tdoc) => (
+                                        <option value={tdoc.id}>
+                                          {tdoc.title || tdoc.filename} (
+                                          {tdoc.filename})
+                                        </option>
+                                      )}
+                                    </For>
+                                  </select>
+                                </div>
+                              </Show>
+
+                              {/* 4. Boolean Toggle */}
+                              <Show when={prop.def.type === "boolean"}>
+                                <label class="inline-flex items-center gap-2 pt-1 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(formData()[prop.key])}
+                                    onChange={(e) =>
+                                      updateField(prop.key, e.currentTarget.checked)
+                                    }
+                                    class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600"
+                                  />
+                                  <span class="text-xs text-slate-300">
+                                    {formData()[prop.key] ? "True" : "False"}
+                                  </span>
+                                </label>
+                              </Show>
+
+                              {/* 5. Number / Integer */}
                               <Show
                                 when={
-                                  formData()[prop.key] &&
-                                  uuidLookup().has(String(formData()[prop.key]))
+                                  prop.def.type === "number" ||
+                                  prop.def.type === "integer"
                                 }
                               >
-                                <button
-                                  onClick={() => {
-                                    const target = uuidLookup().get(
-                                      String(formData()[prop.key])
+                                <input
+                                  type="number"
+                                  step={prop.def.type === "integer" ? "1" : "any"}
+                                  value={formData()[prop.key] ?? ""}
+                                  onInput={(e) => {
+                                    const v = e.currentTarget.value;
+                                    updateField(
+                                      prop.key,
+                                      v === "" ? null : Number(v)
                                     );
-                                    if (target) {
-                                      navigateToDocument(
-                                        target.model,
-                                        target.filename
-                                      );
-                                    }
                                   }}
-                                  class="flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-950/40 px-2.5 py-1.5 text-xs text-indigo-300 hover:bg-indigo-900/50"
-                                  title="Jump to referenced document"
-                                >
-                                  <ExternalLink class="h-3.5 w-3.5" />
-                                  Open
-                                </button>
+                                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                                />
                               </Show>
-                            </div>
-                          </Show>
 
-                          {/* 3. Reference List (1:n / n:n UUID[]) */}
-                          <Show when={isArrayRef()}>
-                            <div class="rounded-lg border border-slate-800 bg-slate-950/80 p-3 space-y-2">
-                              <div class="flex flex-wrap gap-1.5">
-                                <For
-                                  each={
+                              {/* 6. Image Attachment Field */}
+                              <Show when={isImageField()}>
+                                <div class="space-y-2 min-w-0">
+                                  <div class="flex gap-2 min-w-0">
+                                    <input
+                                      type="text"
+                                      value={String(formData()[prop.key] ?? "")}
+                                      onInput={(e) =>
+                                        updateField(prop.key, e.currentTarget.value)
+                                      }
+                                      placeholder="images/diagram.png"
+                                      class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleImageFileSelect(prop.key, false)
+                                      }
+                                      class="shrink-0 flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                                    >
+                                      <ImageIcon class="h-3.5 w-3.5" />
+                                      Upload
+                                    </button>
+                                  </div>
+                                  <Show when={formData()[prop.key]}>
+                                    <img
+                                      src={api.resolveModelAssetUrl(
+                                        props.projectRoot,
+                                        props.table.name,
+                                        String(formData()[prop.key])
+                                      )}
+                                      alt={fieldTitle()}
+                                      class="max-h-40 rounded border border-slate-800 object-contain"
+                                    />
+                                  </Show>
+                                </div>
+                              </Show>
+
+                              {/* 7. Plain StringArray (non-reference) */}
+                              <Show
+                                when={
+                                  prop.def.type === "array" && !isArrayRef()
+                                }
+                              >
+                                <input
+                                  type="text"
+                                  value={
                                     Array.isArray(formData()[prop.key])
-                                      ? (formData()[prop.key] as string[])
-                                      : []
+                                      ? formData()[prop.key].join(", ")
+                                      : ""
                                   }
+                                  onInput={(e) =>
+                                    updateField(
+                                      prop.key,
+                                      e.currentTarget.value
+                                        .split(",")
+                                        .map((s) => s.trim())
+                                        .filter(Boolean)
+                                    )
+                                  }
+                                  placeholder="Comma-separated items..."
+                                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100"
+                                />
+                              </Show>
+
+                              {/* 8. Markdown Text Property (non-body) */}
+                              <Show when={isMarkdownField()}>
+                                <Show
+                                  when={viewMode() !== "browse"}
                                   fallback={
-                                    <span class="text-xs text-slate-500">
-                                      No {refTarget()} linked yet.
-                                    </span>
+                                    <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                                      <MarkdownRenderer
+                                        markdown={String(
+                                          formData()[prop.key] || ""
+                                        )}
+                                        projectRoot={props.projectRoot}
+                                        model={props.table.name}
+                                      />
+                                    </div>
                                   }
                                 >
-                                  {(refUuid) => {
-                                    const resolved = () =>
-                                      uuidLookup().get(refUuid);
-                                    return (
-                                      <span
-                                        class={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${resolved()
-                                          ? "border-indigo-500/40 bg-indigo-950/40 text-indigo-200"
-                                          : "border-rose-500/50 bg-rose-950/50 text-rose-200"
-                                          }`}
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const r = resolved();
-                                            if (r) {
-                                              navigateToDocument(
-                                                r.model,
-                                                r.filename
-                                              );
-                                            }
-                                          }}
-                                          class="hover:underline font-medium flex items-center gap-1"
-                                        >
-                                          {resolved()
-                                            ? resolved()!.title
-                                            : `Dangling UUID: ${refUuid.slice(
-                                              0,
-                                              8
-                                            )}...`}
-                                          <Show when={resolved()}>
-                                            <ExternalLink class="h-3 w-3 opacity-70" />
-                                          </Show>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const current: string[] =
-                                              Array.isArray(formData()[prop.key])
-                                                ? formData()[prop.key]
-                                                : [];
-                                            updateField(
-                                              prop.key,
-                                              current.filter(
-                                                (id) => id !== refUuid
-                                              )
-                                            );
-                                          }}
-                                          class="text-slate-400 hover:text-rose-300"
-                                        >
-                                          <X class="h-3 w-3" />
-                                        </button>
-                                      </span>
-                                    );
-                                  }}
-                                </For>
-                              </div>
+                                  <textarea
+                                    rows={4}
+                                    value={String(formData()[prop.key] ?? "")}
+                                    onInput={(e) =>
+                                      updateField(prop.key, e.currentTarget.value)
+                                    }
+                                    class="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                                  />
+                                </Show>
+                              </Show>
 
-                              <select
-                                onChange={(e) => {
-                                  const val = e.currentTarget.value;
-                                  if (!val) return;
-                                  const current: string[] = Array.isArray(
-                                    formData()[prop.key]
-                                  )
-                                    ? formData()[prop.key]
-                                    : [];
-                                  if (!current.includes(val)) {
-                                    updateField(prop.key, [...current, val]);
-                                  }
-                                  e.currentTarget.value = "";
-                                }}
-                                class="w-full rounded border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 focus:outline-none"
-                              >
-                                <option value="">
-                                  + Link a document from '{refTarget()}'...
-                                </option>
-                                <For each={availableArrayRefDocs()}>
-                                  {(tdoc) => (
-                                    <option value={tdoc.id}>
-                                      {tdoc.title || tdoc.filename} (
-                                      {tdoc.filename})
-                                    </option>
-                                  )}
-                                </For>
-                              </select>
-                            </div>
-                          </Show>
-
-                          {/* 4. Boolean Toggle */}
-                          <Show when={prop.def.type === "boolean"}>
-                            <label class="inline-flex items-center gap-2 pt-1 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(formData()[prop.key])}
-                                onChange={(e) =>
-                                  updateField(prop.key, e.currentTarget.checked)
+                              {/* 9. Default String / Date-Time Input */}
+                              <Show
+                                when={
+                                  prop.def.type === "string" &&
+                                  !Array.isArray(prop.def.enum) &&
+                                  !isSingleRef() &&
+                                  !isImageField() &&
+                                  !isMarkdownField()
                                 }
-                                class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600"
-                              />
-                              <span class="text-xs text-slate-300">
-                                {formData()[prop.key] ? "True" : "False"}
-                              </span>
-                            </label>
-                          </Show>
-
-                          {/* 5. Number / Integer */}
-                          <Show
-                            when={
-                              prop.def.type === "number" ||
-                              prop.def.type === "integer"
-                            }
-                          >
-                            <input
-                              type="number"
-                              step={prop.def.type === "integer" ? "1" : "any"}
-                              value={formData()[prop.key] ?? ""}
-                              onInput={(e) => {
-                                const v = e.currentTarget.value;
-                                updateField(
-                                  prop.key,
-                                  v === "" ? null : Number(v)
-                                );
-                              }}
-                              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-                            />
-                          </Show>
-
-                          {/* 6. Image Attachment Field */}
-                          <Show when={isImageField()}>
-                            <div class="space-y-2">
-                              <div class="flex gap-2">
+                              >
                                 <input
                                   type="text"
                                   value={String(formData()[prop.key] ?? "")}
                                   onInput={(e) =>
                                     updateField(prop.key, e.currentTarget.value)
                                   }
-                                  placeholder="images/diagram.png"
-                                  class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleImageFileSelect(prop.key, false)
+                                  placeholder={
+                                    prop.def.format === "date-time"
+                                      ? "YYYY-MM-DDTHH:mm:ssZ"
+                                      : ""
                                   }
-                                  class="flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
-                                >
-                                  <ImageIcon class="h-3.5 w-3.5" />
-                                  Upload
-                                </button>
-                              </div>
-                              <Show when={formData()[prop.key]}>
-                                <img
-                                  src={api.resolveModelAssetUrl(
-                                    props.projectRoot,
-                                    props.table.name,
-                                    String(formData()[prop.key])
-                                  )}
-                                  alt={fieldTitle()}
-                                  class="max-h-40 rounded border border-slate-800 object-contain"
+                                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
                                 />
                               </Show>
                             </div>
-                          </Show>
-
-                          {/* 7. Plain StringArray (non-reference) */}
-                          <Show
-                            when={
-                              prop.def.type === "array" && !isArrayRef()
-                            }
-                          >
-                            <input
-                              type="text"
-                              value={
-                                Array.isArray(formData()[prop.key])
-                                  ? formData()[prop.key].join(", ")
-                                  : ""
-                              }
-                              onInput={(e) =>
-                                updateField(
-                                  prop.key,
-                                  e.currentTarget.value
-                                    .split(",")
-                                    .map((s) => s.trim())
-                                    .filter(Boolean)
-                                )
-                              }
-                              placeholder="Comma-separated items..."
-                              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100"
-                            />
-                          </Show>
-
-                          {/* 8. Markdown Text Property (non-body) */}
-                          <Show when={isMarkdownField()}>
-                            <Show
-                              when={viewMode() !== "browse"}
-                              fallback={
-                                <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-                                  <MarkdownRenderer
-                                    markdown={String(
-                                      formData()[prop.key] || ""
-                                    )}
-                                    projectRoot={props.projectRoot}
-                                    model={props.table.name}
-                                  />
-                                </div>
-                              }
-                            >
-                              <textarea
-                                rows={4}
-                                value={String(formData()[prop.key] ?? "")}
-                                onInput={(e) =>
-                                  updateField(prop.key, e.currentTarget.value)
-                                }
-                                class="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-                              />
-                            </Show>
-                          </Show>
-
-                          {/* 9. Default String / Date-Time Input */}
-                          <Show
-                            when={
-                              prop.def.type === "string" &&
-                              !Array.isArray(prop.def.enum) &&
-                              !isSingleRef() &&
-                              !isImageField() &&
-                              !isMarkdownField()
-                            }
-                          >
-                            <input
-                              type="text"
-                              value={String(formData()[prop.key] ?? "")}
-                              onInput={(e) =>
-                                updateField(prop.key, e.currentTarget.value)
-                              }
-                              placeholder={
-                                prop.def.format === "date-time"
-                                  ? "YYYY-MM-DDTHH:mm:ssZ"
-                                  : ""
-                              }
-                              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-                            />
-                          </Show>
-                        </div>
-                      );
+                            );
                     }}
-                  </For>
+                          </For>
                 </div>
               </Show>
             </div>
@@ -1654,7 +1663,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                 <div
                   class={
                     viewMode() === "split"
-                      ? "grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-800"
+                      ? "grid grid-cols-1 @2xl:grid-cols-2 divide-y @2xl:divide-y-0 @2xl:divide-x divide-slate-800"
                       : ""
                   }
                 >
@@ -1735,7 +1744,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                     </p>
                   }
                 >
-                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  <div class="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
                     <For each={activeDoc()!.referenced_by}>
                       {(incoming) => (
                         <button
@@ -1790,9 +1799,9 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
               <strong>
                 {String(
                   formData().title ||
-                    activeDoc()?.title ||
-                    activeDoc()?.filename ||
-                    "this document"
+                  activeDoc()?.title ||
+                  activeDoc()?.filename ||
+                  "this document"
                 )}
               </strong>
               . What would you like to do before leaving?

@@ -322,9 +322,9 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="schema-editor.md"
         onSelectDocument={vi.fn()}
         onSaveDocument={vi.fn(async () => "schema-editor.md")}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
       />
@@ -390,9 +390,9 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
         selectedFilename="schema-editor.md"
         onSelectDocument={onSelectDocument}
         onSaveDocument={onSaveDocument}
-        onDeleteDocument={vi.fn(async () => {})}
-        onAdoptDocument={vi.fn(async () => {})}
-        onBatchUpdateProperty={vi.fn(async () => {})}
+        onDeleteDocument={vi.fn(async () => { })}
+        onAdoptDocument={vi.fn(async () => { })}
+        onBatchUpdateProperty={vi.fn(async () => { })}
         remediationQueueActive={false}
         onExitRemediationQueue={vi.fn()}
         onRegisterNavigationGuard={(g) => {
@@ -461,5 +461,71 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
     expect(externalProceed).toHaveBeenCalledTimes(1);
     expect(screen.getByDisplayValue("Schema Editor")).toBeInTheDocument();
   });
-});
+
+      it("uses 1/2/3/4 responsive grid columns, contains reference dropdowns, and lets references span 2 columns side-by-side on very large displays", () => {
+        const { unmount } = render(() => (
+          <DocumentEditorView
+            projectRoot="/project"
+            table={mockRequirementsTable}
+            allTables={[mockFeaturesTable, mockRequirementsTable]}
+            selectedFilename="property-rename-migration.md"
+            onSelectDocument={vi.fn()}
+            onSaveDocument={vi.fn(async () => "property-rename-migration.md")}
+            onDeleteDocument={vi.fn(async () => { })}
+            onAdoptDocument={vi.fn(async () => { })}
+            onBatchUpdateProperty={vi.fn(async () => { })}
+            remediationQueueActive={false}
+            onExitRemediationQueue={vi.fn()}
+          />
+        ));
+
+        const refSelect = screen
+          .getByRole("option", { name: /-- Select features document --/i })
+          .closest("select") as HTMLSelectElement;
+        expect(refSelect).toHaveClass("min-w-0", "flex-1", "truncate");
+
+        const openBtn = screen.getByRole("button", { name: /^Open$/i });
+        expect(openBtn).toHaveClass("shrink-0");
+
+        const fieldWrapper = refSelect.parentElement?.parentElement;
+        expect(fieldWrapper).toHaveClass("min-w-0", "@xl:col-span-2");
+        expect(fieldWrapper?.parentElement).toHaveClass(
+          "grid-cols-1",
+          "@xl:grid-cols-2",
+          "@4xl:grid-cols-3",
+          "@6xl:grid-cols-4"
+        );
+
+        unmount();
+
+        render(() => (
+          <DocumentEditorView
+            projectRoot="/project"
+            table={mockFeaturesTable}
+            allTables={[mockFeaturesTable, mockRequirementsTable]}
+            selectedFilename="schema-editor.md"
+            onSelectDocument={vi.fn()}
+            onSaveDocument={vi.fn(async () => "schema-editor.md")}
+            onDeleteDocument={vi.fn(async () => { })}
+            onAdoptDocument={vi.fn(async () => { })}
+            onBatchUpdateProperty={vi.fn(async () => { })}
+            remediationQueueActive={false}
+            onExitRemediationQueue={vi.fn()}
+          />
+        ));
+
+        const listRefSelect = screen
+          .getByRole("option", {
+            name: /\+ Link a document from 'features'\.\.\./i,
+          })
+          .closest("select") as HTMLSelectElement;
+        const listFieldWrapper = listRefSelect.parentElement?.parentElement;
+        expect(listFieldWrapper).toHaveClass(
+          "min-w-0",
+          "@xl:col-span-2",
+          "@4xl:col-span-3",
+          "@6xl:col-span-2"
+        );
+      });
+  });
 
