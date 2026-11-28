@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import {
   Plus,
   Search,
@@ -16,6 +16,8 @@ import {
   ArrowRight,
   Link2,
   CheckSquare,
+  ChevronDown,
+  FolderOpen,
   X,
 } from "lucide-solid";
 import { api } from "../api";
@@ -99,6 +101,31 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
   const [errorMsg, setErrorMsg] = createSignal<string | null>(null);
   const [statusMsg, setStatusMsg] = createSignal<string | null>(null);
   const [copiedId, setCopiedId] = createSignal(false);
+  const [docActionsMenuOpen, setDocActionsMenuOpen] = createSignal(false);
+  let docActionsMenuRef: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    if (!docActionsMenuOpen()) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        docActionsMenuRef &&
+        !docActionsMenuRef.contains(e.target as Node)
+      ) {
+        setDocActionsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDocActionsMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    onCleanup(() => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    });
+  });
 
   // Delete blocked modal state
   const [deleteBlockedRefs, setDeleteBlockedRefs] = createSignal<
@@ -214,6 +241,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
   // Initialize formData when activeDoc or isCreatingNew changes
   createEffect(() => {
     const doc = activeDoc();
+    setDocActionsMenuOpen(false);
     if (doc) {
       setIsCreatingNew(false);
       setFormData(JSON.parse(JSON.stringify(doc.data || {})));
@@ -334,6 +362,15 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
     if (!window.confirm(`Delete '${doc.title || doc.filename}'?`)) return;
     try {
       await props.onDeleteDocument(props.table.name, doc.filename, null);
+    } catch (e: any) {
+      setErrorMsg(String(e));
+    }
+  };
+
+  const handleRevealInExplorer = async (filePath: string) => {
+    setErrorMsg(null);
+    try {
+      await api.revealInExplorer(filePath);
     } catch (e: any) {
       setErrorMsg(String(e));
     }
@@ -662,7 +699,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                     setIsCreatingNew(false);
                     props.onSelectDocument(props.table.name, doc.filename);
                   }}
-                  class={`cursor-pointer px-4 py-3 transition ${isSelected()
+                  class={`group cursor-pointer px-4 py-3 transition ${isSelected()
                     ? "bg-indigo-600/15 border-l-2 border-l-indigo-500"
                     : "hover:bg-slate-800/50"
                     }`}
@@ -681,15 +718,29 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                         {doc.title || doc.filename}
                       </span>
                     </div>
-                    <Show when={doc.issues.length > 0}>
-                      <span
-                        title={`${doc.issues.length} validation issue(s)`}
-                        class="flex items-center gap-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/30 shrink-0"
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRevealInExplorer(doc.path);
+                        }}
+                        class="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-0.5 text-slate-400 hover:bg-slate-700/70 hover:text-indigo-300 transition"
+                        title={`Reveal ${doc.filename} in File Explorer`}
+                        aria-label={`Reveal ${doc.filename} in File Explorer`}
                       >
-                        <AlertTriangle class="h-2.5 w-2.5" />
-                        {doc.issues.length}
-                      </span>
-                    </Show>
+                        <FolderOpen class="h-3 w-3" />
+                      </button>
+                      <Show when={doc.issues.length > 0}>
+                        <span
+                          title={`${doc.issues.length} validation issue(s)`}
+                          class="flex items-center gap-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/30 shrink-0"
+                        >
+                          <AlertTriangle class="h-2.5 w-2.5" />
+                          {doc.issues.length}
+                        </span>
+                      </Show>
+                    </div>
                   </div>
 
                   <div class="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -862,24 +913,75 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                 </div>
               </Show>
 
-              <Show when={!isCreatingNew() && activeDoc()}>
-                <button
-                  onClick={handleAttemptDelete}
-                  class="rounded-lg border border-rose-900/60 bg-rose-950/30 p-1.5 text-rose-300 hover:bg-rose-900/40"
-                  title="Delete Document (Protected by Referential Integrity)"
-                >
-                  <Trash2 class="h-4 w-4" />
-                </button>
-              </Show>
-
-              <button
-                onClick={() => handleSave(false)}
-                disabled={saving()}
-                class="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
+              {/* Save Document Split Button + Disk Actions Dropdown */}
+              <div
+                ref={docActionsMenuRef}
+                class="relative inline-flex items-stretch"
               >
-                <Save class="h-3.5 w-3.5" />
-                {saving() ? "Saving..." : "Save Document"}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  disabled={saving()}
+                  class={`flex items-center gap-1.5 bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50 ${!isCreatingNew() && activeDoc()
+                    ? "rounded-l-lg"
+                    : "rounded-lg"
+                    }`}
+                >
+                  <Save class="h-3.5 w-3.5" />
+                  {saving() ? "Saving..." : "Save Document"}
+                </button>
+
+                <Show when={!isCreatingNew() && activeDoc()}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDocActionsMenuOpen(!docActionsMenuOpen())
+                    }
+                    aria-haspopup="menu"
+                    aria-expanded={docActionsMenuOpen()}
+                    aria-label="More document actions"
+                    title="More document actions"
+                    class="flex items-center justify-center rounded-r-lg border-l border-indigo-500/60 bg-indigo-600 px-2 py-1.5 text-white shadow-sm hover:bg-indigo-500"
+                  >
+                    <ChevronDown class="h-3.5 w-3.5" />
+                  </button>
+
+                  <Show when={docActionsMenuOpen()}>
+                    <div
+                      role="menu"
+                      class="absolute right-0 top-full z-30 mt-1.5 w-52 rounded-lg border border-slate-700 bg-slate-900 py-1 shadow-xl"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setDocActionsMenuOpen(false);
+                          handleRevealInExplorer(activeDoc()!.path);
+                        }}
+                        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
+                        title="Reveal Document in File Explorer"
+                      >
+                        <FolderOpen class="h-3.5 w-3.5 text-indigo-400" />
+                        Reveal in File Explorer
+                      </button>
+                      <div class="my-1 border-t border-slate-800" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setDocActionsMenuOpen(false);
+                          handleAttemptDelete();
+                        }}
+                        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-300 hover:bg-rose-950/60 hover:text-rose-200"
+                        title="Delete Document (Protected by Referential Integrity)"
+                      >
+                        <Trash2 class="h-3.5 w-3.5" />
+                        Delete Document
+                      </button>
+                    </div>
+                  </Show>
+                </Show>
+              </div>
             </div>
           </div>
 

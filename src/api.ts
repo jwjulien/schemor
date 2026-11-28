@@ -162,6 +162,9 @@ export const api = {
       absolutePaths,
     }),
 
+  revealInExplorer: (filePath: string) =>
+    invoke<void>("reveal_in_explorer_cmd", { filePath }),
+
   pickProjectDirectory: async (): Promise<string | null> => {
     const selected = await open({
       directory: true,

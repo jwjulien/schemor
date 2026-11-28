@@ -268,6 +268,75 @@ fn delete_orphaned_images_cmd(
     scan_project(&root)
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn normalize_windows_explorer_path(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy();
+    let stripped = if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{}", unc)
+    } else if let Some(local) = raw.strip_prefix(r"\\?\") {
+        local.to_string()
+    } else {
+        raw.into_owned()
+    };
+    stripped.replace('/', r"\")
+}
+
+fn reveal_path_in_file_manager(file_path: &std::path::Path) -> Result<(), String> {
+    if !file_path.exists() {
+        return Err(format!(
+            "File does not exist on disk: {}",
+            file_path.display()
+        ));
+    }
+
+    let canonical = fs::canonicalize(file_path).unwrap_or_else(|_| file_path.to_path_buf());
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let win_path = normalize_windows_explorer_path(&canonical);
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", win_path))
+            .spawn()
+            .map_err(|e| format!("Failed to open Windows Explorer: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(&canonical)
+            .spawn()
+            .map_err(|e| format!("Failed to open Finder: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let target_dir = if canonical.is_dir() {
+            canonical.as_path()
+        } else {
+            canonical.parent().unwrap_or(canonical.as_path())
+        };
+        std::process::Command::new("xdg-open")
+            .arg(target_dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open file manager: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    {
+        Err("Revealing files in explorer is not supported on this platform.".to_string())
+    }
+}
+
+#[tauri::command]
+fn reveal_in_explorer_cmd(file_path: String) -> Result<(), String> {
+    reveal_path_in_file_manager(&PathBuf::from(file_path))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -290,7 +359,8 @@ pub fn run() {
             batch_update_property_cmd,
             resolve_dangling_ref_cmd,
             upload_model_image_cmd,
-            delete_orphaned_images_cmd
+            delete_orphaned_images_cmd,
+            reveal_in_explorer_cmd
         ])
         .run(tauri::generate_context!())
         .expect("error while running Schemor Tauri application");
@@ -2065,6 +2135,27 @@ mod tests {
         assert!(root.join("defects").join("bug-one.json").exists());
         assert!(root.join("defects").join("bug-two.json").exists());
         assert!(!root.join("bugs").exists());
+    }
+
+    #[test]
+    fn test_reveal_in_explorer_path_normalization_and_missing_file_error() {
+        assert_eq!(
+            normalize_windows_explorer_path(Path::new(r"\\?\C:\Hobbies\My Docs\schema-editor.md")),
+            r"C:\Hobbies\My Docs\schema-editor.md"
+        );
+        assert_eq!(
+            normalize_windows_explorer_path(Path::new(r"\\?\UNC\server\share\docs\item.md")),
+            r"\\server\share\docs\item.md"
+        );
+        assert_eq!(
+            normalize_windows_explorer_path(Path::new("C:/Hobbies/Apps/schemor/docs/schemor.json")),
+            r"C:\Hobbies\Apps\schemor\docs\schemor.json"
+        );
+
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("does-not-exist.md");
+        let err = reveal_path_in_file_manager(&missing).unwrap_err();
+        assert!(err.contains("File does not exist on disk"));
     }
 }
 

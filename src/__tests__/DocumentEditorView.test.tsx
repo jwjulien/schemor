@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@solidjs/testing-library";
 import { describe, it, expect, vi } from "vitest";
+import { api } from "../api";
 import { DocumentEditorView } from "../components/DocumentEditorView";
 import { mockFeaturesTable, mockRequirementsTable } from "./fixtures";
 
@@ -107,8 +108,13 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
     ).toBeInTheDocument();
     expect(screen.getByText("Property Rename Migration")).toBeInTheDocument();
 
-    // Clicking Delete opens the Referential Integrity protection modal
-    const deleteBtn = screen.getByTitle(/Delete Document/i);
+    // Opening the Save Document actions dropdown and clicking Delete opens the Referential Integrity protection modal
+    await fireEvent.click(
+      screen.getByRole("button", { name: /More document actions/i })
+    );
+    const deleteBtn = screen.getByRole("menuitem", {
+      name: /Delete Document/i,
+    });
     await fireEvent.click(deleteBtn);
 
     expect(
@@ -251,6 +257,56 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
     expect(
       screen.getByRole("option", { name: "-- Select Status --" })
     ).toBeInTheDocument();
+  });
+
+  it("reveals the active document and list items in File Explorer", async () => {
+    const revealSpy = vi
+      .spyOn(api, "revealInExplorer")
+      .mockResolvedValue(undefined);
+    const onSelectDocument = vi.fn();
+
+    render(() => (
+      <DocumentEditorView
+        projectRoot="/project"
+        table={mockFeaturesTable}
+        allTables={[mockFeaturesTable, mockRequirementsTable]}
+        selectedFilename="schema-editor.md"
+        onSelectDocument={onSelectDocument}
+        onSaveDocument={vi.fn(async () => "schema-editor.md")}
+        onDeleteDocument={vi.fn(async () => {})}
+        onAdoptDocument={vi.fn(async () => {})}
+        onBatchUpdateProperty={vi.fn(async () => {})}
+        remediationQueueActive={false}
+        onExitRemediationQueue={vi.fn()}
+      />
+    ));
+
+    // Reveal from the Save Document split-button actions dropdown
+    await fireEvent.click(
+      screen.getByRole("button", { name: /More document actions/i })
+    );
+    await fireEvent.click(
+      screen.getByRole("menuitem", { name: /Reveal in File Explorer/i })
+    );
+    await waitFor(() => {
+      expect(revealSpy).toHaveBeenCalledWith(
+        "/project/features/schema-editor.md"
+      );
+    });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    // Reveal directly from a document row in the left browser list without selecting it
+    await fireEvent.click(
+      screen.getByTitle(/Reveal markdown-rendering\.md in File Explorer/i)
+    );
+    await waitFor(() => {
+      expect(revealSpy).toHaveBeenCalledWith(
+        "/project/features/markdown-rendering.md"
+      );
+    });
+    expect(onSelectDocument).not.toHaveBeenCalled();
+
+    revealSpy.mockRestore();
   });
 });
 
