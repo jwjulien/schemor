@@ -224,5 +224,33 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
       "22222222-2222-4222-8222-222222222222"
     );
   });
+
+  it("renders formatted field titles with raw schema keys as hover title attributes", () => {
+    render(() => (
+      <DocumentEditorView
+        projectRoot="/project"
+        table={mockFeaturesTable}
+        allTables={[mockFeaturesTable, mockRequirementsTable]}
+        selectedFilename="schema-editor.md"
+        onSelectDocument={vi.fn()}
+        onSaveDocument={vi.fn(async () => "schema-editor.md")}
+        onDeleteDocument={vi.fn(async () => {})}
+        onAdoptDocument={vi.fn(async () => {})}
+        onBatchUpdateProperty={vi.fn(async () => {})}
+        remediationQueueActive={false}
+        onExitRemediationQueue={vi.fn()}
+      />
+    ));
+
+    const dependsOnLabel = screen.getByTitle("depends_on");
+    expect(dependsOnLabel).toHaveTextContent("Depends On");
+
+    const statusLabel = screen.getByTitle("status");
+    expect(statusLabel).toHaveTextContent("Status");
+
+    expect(
+      screen.getByRole("option", { name: "-- Select Status --" })
+    ).toBeInTheDocument();
+  });
 });
 

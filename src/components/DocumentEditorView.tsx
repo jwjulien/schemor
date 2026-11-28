@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-solid";
 import { api } from "../api";
+import { formatFieldTitle } from "../utils/formatFieldTitle";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import type {
   DocumentRecord,
@@ -156,11 +157,15 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
   // Enum properties on the current table (for quick facet filtering)
   const enumPropertiesOnTable = createMemo(() => {
     const schemaProps = props.table.schema?.properties || {};
-    const out: Array<{ key: string; options: string[] }> = [];
+    const out: Array<{ key: string; title: string; options: string[] }> = [];
     for (const [k, rawDef] of Object.entries(schemaProps)) {
       const def = (rawDef || {}) as Record<string, any>;
       if (Array.isArray(def.enum)) {
-        out.push({ key: k, options: def.enum.map(String) });
+        out.push({
+          key: k,
+          title: formatFieldTitle(k, def.title),
+          options: def.enum.map(String),
+        });
       }
     }
     return out;
@@ -543,17 +548,17 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                 <option value="">All Status / Enums</option>
                 <For each={enumPropertiesOnTable()}>
                   {(ep) => (
-                    <optgroup label={ep.key}>
-                      <For each={ep.options}>
-                        {(opt) => (
-                          <option value={`${ep.key}::${opt}`}>
-                            {ep.key}: {opt}
-                          </option>
-                        )}
-                      </For>
-                    </optgroup>
+                      <optgroup label={ep.title}>
+                        <For each={ep.options}>
+                          {(opt) => (
+                            <option value={`${ep.key}::${opt}`}>
+                              {ep.title}: {opt}
+                            </option>
+                          )}
+                        </For>
+                      </optgroup>
                   )}
-                </For>
+                    </For>
               </select>
             </Show>
 
@@ -594,7 +599,11 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
             >
               <option value="">Choose property to set...</option>
               <For each={customProperties()}>
-                {(cp) => <option value={cp.key}>{cp.key}</option>}
+                {(cp) => (
+                  <option value={cp.key} title={cp.key}>
+                    {formatFieldTitle(cp.key, cp.def.title)}
+                  </option>
+                )}
               </For>
             </select>
             <div class="flex gap-1.5">
@@ -997,6 +1006,9 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                         );
                       });
 
+                      const fieldTitle = () =>
+                        formatFieldTitle(prop.key, prop.def.title);
+
                       return (
                         <div
                           class={
@@ -1007,10 +1019,12 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                         >
                           <label class="flex items-center justify-between text-xs font-medium text-slate-300 mb-1">
                             <span>
-                              {prop.key}
-                              <Show when={prop.required}>
-                                <span class="ml-1 text-rose-400">*</span>
-                              </Show>
+                              <span title={prop.key}>
+                                {fieldTitle()}
+                                <Show when={prop.required}>
+                                  <span class="ml-1 text-rose-400">*</span>
+                                </Show>
+                              </span>
                               <Show when={refTarget()}>
                                 <span class="ml-2 rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300 border border-indigo-500/30">
                                   ref → {refTarget()}
@@ -1033,7 +1047,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                               }
                               class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
                             >
-                              <option value="">-- Select {prop.key} --</option>
+                              <option value="">-- Select {fieldTitle()} --</option>
                               <For each={prop.def.enum as string[]}>
                                 {(opt) => <option value={opt}>{opt}</option>}
                               </For>
@@ -1182,14 +1196,14 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                                 <option value="">
                                   + Link a document from '{refTarget()}'...
                                 </option>
-                                  <For each={availableArrayRefDocs()}>
-                                    {(tdoc) => (
-                                      <option value={tdoc.id}>
-                                        {tdoc.title || tdoc.filename} (
-                                        {tdoc.filename})
-                                      </option>
-                                    )}
-                                  </For>
+                                <For each={availableArrayRefDocs()}>
+                                  {(tdoc) => (
+                                    <option value={tdoc.id}>
+                                      {tdoc.title || tdoc.filename} (
+                                      {tdoc.filename})
+                                    </option>
+                                  )}
+                                </For>
                               </select>
                             </div>
                           </Show>
@@ -1264,7 +1278,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                                     props.table.name,
                                     String(formData()[prop.key])
                                   )}
-                                  alt={prop.key}
+                                  alt={fieldTitle()}
                                   class="max-h-40 rounded border border-slate-800 object-contain"
                                 />
                               </Show>
