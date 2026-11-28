@@ -476,8 +476,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
               }}
               title="Toggle Bulk Selection / Batch Edit"
               class={`rounded-lg border p-1.5 text-xs transition ${bulkMode()
-                  ? "border-indigo-500 bg-indigo-500/20 text-indigo-300"
-                  : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+                ? "border-indigo-500 bg-indigo-500/20 text-indigo-300"
+                : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
                 }`}
             >
               <CheckSquare class="h-3.5 w-3.5" />
@@ -513,8 +513,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                 )
               }
               class={`rounded-md px-2 py-1 text-[11px] font-medium transition ${filterValidity() === "invalid"
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                  : "bg-slate-800/80 text-slate-400 hover:text-slate-200"
+                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                : "bg-slate-800/80 text-slate-400 hover:text-slate-200"
                 }`}
             >
               Invalid ({invalidDocsInTable().length})
@@ -654,8 +654,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                     props.onSelectDocument(props.table.name, doc.filename);
                   }}
                   class={`cursor-pointer px-4 py-3 transition ${isSelected()
-                      ? "bg-indigo-600/15 border-l-2 border-l-indigo-500"
-                      : "hover:bg-slate-800/50"
+                    ? "bg-indigo-600/15 border-l-2 border-l-indigo-500"
+                    : "hover:bg-slate-800/50"
                     }`}
                 >
                   <div class="flex items-start justify-between gap-2">
@@ -823,8 +823,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                   <button
                     onClick={() => setViewMode("browse")}
                     class={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${viewMode() === "browse"
-                        ? "bg-indigo-600 text-white"
-                        : "text-slate-400 hover:text-slate-200"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-400 hover:text-slate-200"
                       }`}
                   >
                     <Eye class="h-3.5 w-3.5" />
@@ -833,8 +833,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                   <button
                     onClick={() => setViewMode("split")}
                     class={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${viewMode() === "split"
-                        ? "bg-indigo-600 text-white"
-                        : "text-slate-400 hover:text-slate-200"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-400 hover:text-slate-200"
                       }`}
                   >
                     <Columns class="h-3.5 w-3.5" />
@@ -843,8 +843,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                   <button
                     onClick={() => setViewMode("edit")}
                     class={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${viewMode() === "edit"
-                        ? "bg-indigo-600 text-white"
-                        : "text-slate-400 hover:text-slate-200"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-400 hover:text-slate-200"
                       }`}
                   >
                     <Edit3 class="h-3.5 w-3.5" />
@@ -987,6 +987,16 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                         );
                       });
 
+                      const availableArrayRefDocs = createMemo(() => {
+                        const raw = formData()[prop.key];
+                        const linkedIds = new Set<string>(
+                          Array.isArray(raw) ? (raw as string[]) : []
+                        );
+                        return targetTableDocs().filter(
+                          (tdoc) => !linkedIds.has(tdoc.id)
+                        );
+                      });
+
                       return (
                         <div
                           class={
@@ -1102,8 +1112,8 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                                     return (
                                       <span
                                         class={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${resolved()
-                                            ? "border-indigo-500/40 bg-indigo-950/40 text-indigo-200"
-                                            : "border-rose-500/50 bg-rose-950/50 text-rose-200"
+                                          ? "border-indigo-500/40 bg-indigo-950/40 text-indigo-200"
+                                          : "border-rose-500/50 bg-rose-950/50 text-rose-200"
                                           }`}
                                       >
                                         <button
@@ -1172,14 +1182,14 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                                 <option value="">
                                   + Link a document from '{refTarget()}'...
                                 </option>
-                                <For each={targetTableDocs()}>
-                                  {(tdoc) => (
-                                    <option value={tdoc.id}>
-                                      {tdoc.title || tdoc.filename} (
-                                      {tdoc.filename})
-                                    </option>
-                                  )}
-                                </For>
+                                  <For each={availableArrayRefDocs()}>
+                                    {(tdoc) => (
+                                      <option value={tdoc.id}>
+                                        {tdoc.title || tdoc.filename} (
+                                        {tdoc.filename})
+                                      </option>
+                                    )}
+                                  </For>
                               </select>
                             </div>
                           </Show>

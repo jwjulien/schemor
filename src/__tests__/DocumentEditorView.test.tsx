@@ -160,5 +160,69 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
       expect(onSaveDocument).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("filters existing and newly added links out of the reference list dropdown and restores them when unlinked", async () => {
+    render(() => (
+      <DocumentEditorView
+        projectRoot="/project"
+        table={mockFeaturesTable}
+        allTables={[mockFeaturesTable, mockRequirementsTable]}
+        selectedFilename="markdown-rendering.md"
+        onSelectDocument={vi.fn()}
+        onSaveDocument={vi.fn(async () => "markdown-rendering.md")}
+        onDeleteDocument={vi.fn(async () => {})}
+        onAdoptDocument={vi.fn(async () => {})}
+        onBatchUpdateProperty={vi.fn(async () => {})}
+        remediationQueueActive={false}
+        onExitRemediationQueue={vi.fn()}
+      />
+    ));
+
+    const placeholderOption = screen.getByRole("option", {
+      name: /\+ Link a document from 'features'\.\.\./i,
+    });
+    const linkSelect = placeholderOption.closest("select") as HTMLSelectElement;
+    expect(linkSelect).toBeTruthy();
+
+    const getOptionValues = () =>
+      Array.from(linkSelect.options).map((opt) => opt.value);
+
+    // `markdown-rendering.md` already links to `schema-editor.md` (1111...),
+    // so it must be filtered out of the dropdown initially.
+    expect(getOptionValues()).not.toContain(
+      "11111111-1111-4111-8111-111111111111"
+    );
+    expect(getOptionValues()).toContain(
+      "22222222-2222-4222-8222-222222222222"
+    );
+
+    // Adding a new link removes that option from the dropdown and resets selection
+    await fireEvent.change(linkSelect, {
+      target: { value: "22222222-2222-4222-8222-222222222222" },
+    });
+
+    expect(linkSelect.value).toBe("");
+    expect(getOptionValues()).not.toContain(
+      "22222222-2222-4222-8222-222222222222"
+    );
+    expect(getOptionValues()).toEqual([""]);
+
+    // Removing an existing link restores it as an option in the dropdown
+    const schemaEditorLinkBtn = screen.getByRole("button", {
+      name: /Schema Editor/i,
+    });
+    const removeBtn = schemaEditorLinkBtn.parentElement?.querySelectorAll(
+      "button"
+    )[1] as HTMLButtonElement;
+    expect(removeBtn).toBeTruthy();
+    await fireEvent.click(removeBtn);
+
+    expect(getOptionValues()).toContain(
+      "11111111-1111-4111-8111-111111111111"
+    );
+    expect(getOptionValues()).not.toContain(
+      "22222222-2222-4222-8222-222222222222"
+    );
+  });
 });
 
