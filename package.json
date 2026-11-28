@@ -10,6 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:all": "vitest run && cargo test --manifest-path src-tauri/Cargo.toml",
+    "release:check": "node scripts/verify-version.mjs",
+    "release:bump": "node scripts/release-bump.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
