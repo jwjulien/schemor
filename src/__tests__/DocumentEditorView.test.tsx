@@ -312,5 +312,67 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
 
     revealSpy.mockRestore();
   });
+
+  it("disables Discard Changes when clean and reverts edits back to saved disk state when dirty", async () => {
+    render(() => (
+      <DocumentEditorView
+        projectRoot="/project"
+        table={mockFeaturesTable}
+        allTables={[mockFeaturesTable, mockRequirementsTable]}
+        selectedFilename="schema-editor.md"
+        onSelectDocument={vi.fn()}
+        onSaveDocument={vi.fn(async () => "schema-editor.md")}
+        onDeleteDocument={vi.fn(async () => {})}
+        onAdoptDocument={vi.fn(async () => {})}
+        onBatchUpdateProperty={vi.fn(async () => {})}
+        remediationQueueActive={false}
+        onExitRemediationQueue={vi.fn()}
+      />
+    ));
+
+    const actionsTrigger = screen.getByRole("button", {
+      name: /More document actions/i,
+    });
+    const saveBtn = screen.getByRole("button", { name: /Save Document/i });
+
+    // Clean state: Discard Changes is disabled just like Save Document
+    await fireEvent.click(actionsTrigger);
+    expect(
+      screen.getByRole("menuitem", { name: /Discard Changes/i })
+    ).toBeDisabled();
+    await fireEvent.click(actionsTrigger);
+
+    // Edit title and add a reference link
+    const titleInput = screen.getByDisplayValue("Schema Editor");
+    await fireEvent.input(titleInput, {
+      target: { value: "Temporary Unsaved Title" },
+    });
+    const linkSelect = screen
+      .getByRole("option", { name: /\+ Link a document from 'features'\.\.\./i })
+      .closest("select") as HTMLSelectElement;
+    await fireEvent.change(linkSelect, {
+      target: { value: "22222222-2222-4222-8222-222222222222" },
+    });
+
+    expect(saveBtn).toBeEnabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Open dropdown -> Discard Changes is now enabled
+    await fireEvent.click(actionsTrigger);
+    const discardBtn = screen.getByRole("menuitem", {
+      name: /Discard Changes/i,
+    });
+    expect(discardBtn).toBeEnabled();
+    await fireEvent.click(discardBtn);
+
+    // Reverts form values back to on-disk document data and clears dirty state
+    expect(screen.getByDisplayValue("Schema Editor")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(screen.getByText("Discarded unsaved changes.")).toBeInTheDocument();
+    expect(saveBtn).toBeDisabled();
+    expect(
+      Array.from(linkSelect.options).map((o) => o.value)
+    ).toContain("22222222-2222-4222-8222-222222222222");
+  });
 });
 

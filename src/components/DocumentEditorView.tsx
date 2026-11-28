@@ -18,6 +18,7 @@ import {
   CheckSquare,
   ChevronDown,
   FolderOpen,
+  RotateCcw,
   X,
 } from "lucide-solid";
 import { api } from "../api";
@@ -374,6 +375,16 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
     } catch (e: any) {
       setErrorMsg(String(e));
     }
+  };
+
+  const handleDiscardChanges = () => {
+    const doc = activeDoc();
+    if (!doc) return;
+    setFormData(JSON.parse(JSON.stringify(doc.data || {})));
+    setDirty(false);
+    setErrorMsg(null);
+    setStatusMsg("Discarded unsaved changes.");
+    setTimeout(() => setStatusMsg(null), 3000);
   };
 
   // Handle clipboard paste of images into the Markdown body editor
@@ -964,6 +975,27 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                       role="menu"
                       class="absolute right-0 top-full z-30 mt-1.5 w-52 rounded-lg border border-slate-700 bg-slate-900 py-1 shadow-xl"
                     >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={saving() || !dirty()}
+                        onClick={() => {
+                          setDocActionsMenuOpen(false);
+                          handleDiscardChanges();
+                        }}
+                        class={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition ${dirty() && !saving()
+                          ? "text-amber-300 hover:bg-amber-950/50 hover:text-amber-200"
+                          : "cursor-not-allowed text-slate-600"
+                          }`}
+                        title={
+                          !dirty()
+                            ? "No unsaved changes"
+                            : "Revert edits and restore the version saved on disk"
+                        }
+                      >
+                        <RotateCcw class="h-3.5 w-3.5" />
+                        Discard Changes
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
