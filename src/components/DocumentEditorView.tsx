@@ -72,6 +72,9 @@ interface DocumentEditorViewProps {
   ) => Promise<void>;
   remediationQueueActive: boolean;
   onExitRemediationQueue: () => void;
+  onRegisterNavigationGuard?: (
+    guard: ((proceed: () => void) => void) | null
+  ) => void;
 }
 
 export function DocumentEditorView(props: DocumentEditorViewProps) {
@@ -103,7 +106,51 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
   const [statusMsg, setStatusMsg] = createSignal<string | null>(null);
   const [copiedId, setCopiedId] = createSignal(false);
   const [docActionsMenuOpen, setDocActionsMenuOpen] = createSignal(false);
+  const [pendingNavigation, setPendingNavigation] = createSignal<
+    (() => void) | null
+  >(null);
   let docActionsMenuRef: HTMLDivElement | undefined;
+
+  const guardNavigation = (proceed: () => void) => {
+    if (!dirty()) {
+      proceed();
+      return;
+    }
+    setDocActionsMenuOpen(false);
+    setPendingNavigation(() => proceed);
+  };
+
+  createEffect(() => {
+    props.onRegisterNavigationGuard?.(guardNavigation);
+    onCleanup(() => {
+      props.onRegisterNavigationGuard?.(null);
+    });
+  });
+
+  createEffect(() => {
+    if (!dirty()) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    onCleanup(() => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    });
+  });
+
+  createEffect(() => {
+    if (!pendingNavigation()) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving()) {
+        setPendingNavigation(null);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    onCleanup(() => {
+      document.removeEventListener("keydown", handleKeyDown);
+    });
+  });
 
   createEffect(() => {
     if (!docActionsMenuOpen()) return;
@@ -313,7 +360,10 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
     props.table.documents.filter((d) => d.issues.length > 0)
   );
 
-  const handleSave = async (stepToNextInvalid = false) => {
+  const handleSave = async (
+    stepToNextInvalid = false,
+    options?: { skipSelectOnSave?: boolean }
+  ): Promise<boolean> => {
     setErrorMsg(null);
     setStatusMsg(null);
     setSaving(true);
@@ -342,14 +392,53 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
           setStatusMsg("All validation issues in this table are resolved!");
         }
       } else {
-        props.onSelectDocument(props.table.name, savedFilename);
+        if (!options?.skipSelectOnSave) {
+          props.onSelectDocument(props.table.name, savedFilename);
+        }
         setStatusMsg(`Saved ${savedFilename}`);
       }
       setTimeout(() => setStatusMsg(null), 3000);
+      return true;
     } catch (e: any) {
       setErrorMsg(String(e));
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const navigateToDocument = (model: string, filename: string | null) => {
+    if (
+      !isCreatingNew() &&
+      model === props.table.name &&
+      filename === props.selectedFilename
+    ) {
+      return;
+    }
+    guardNavigation(() => {
+      setIsCreatingNew(false);
+      props.onSelectDocument(model, filename);
+    });
+  };
+
+  const handleConfirmDiscardAndNavigate = () => {
+    const action = pendingNavigation();
+    setPendingNavigation(null);
+    const doc = activeDoc();
+    if (doc) {
+      setFormData(JSON.parse(JSON.stringify(doc.data || {})));
+    }
+    setDirty(false);
+    setErrorMsg(null);
+    action?.();
+  };
+
+  const handleConfirmSaveAndNavigate = async () => {
+    const action = pendingNavigation();
+    const ok = await handleSave(false, { skipSelectOnSave: true });
+    setPendingNavigation(null);
+    if (ok) {
+      action?.();
     }
   };
 
@@ -536,7 +625,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
               <CheckSquare class="h-3.5 w-3.5" />
             </button>
             <button
-              onClick={() => startNewDocument()}
+              onClick={() => guardNavigation(() => startNewDocument())}
               class="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
             >
               <Plus class="h-3.5 w-3.5" />
@@ -707,8 +796,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                       setSelectedBulkFiles(next);
                       return;
                     }
-                    setIsCreatingNew(false);
-                    props.onSelectDocument(props.table.name, doc.filename);
+                    navigateToDocument(props.table.name, doc.filename);
                   }}
                   class={`group cursor-pointer px-4 py-3 transition ${isSelected()
                     ? "bg-indigo-600/15 border-l-2 border-l-indigo-500"
@@ -1235,7 +1323,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                                       String(formData()[prop.key])
                                     );
                                     if (target) {
-                                      props.onSelectDocument(
+                                      navigateToDocument(
                                         target.model,
                                         target.filename
                                       );
@@ -1282,7 +1370,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                                           onClick={() => {
                                             const r = resolved();
                                             if (r) {
-                                              props.onSelectDocument(
+                                              navigateToDocument(
                                                 r.model,
                                                 r.filename
                                               );
@@ -1601,8 +1689,10 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                               __targetTable: link.childTable,
                               [link.property]: link.isList ? [docId] : docId,
                             };
-                            setPrefillNextNewDoc(prefill);
-                            props.onSelectDocument(link.childTable, null);
+                            guardNavigation(() => {
+                              setPrefillNextNewDoc(prefill);
+                              props.onSelectDocument(link.childTable, null);
+                            });
                           }}
                           class="flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-950/30 px-2.5 py-1 text-xs font-medium text-indigo-300 hover:bg-indigo-900/40"
                         >
@@ -1628,7 +1718,7 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
                       {(incoming) => (
                         <button
                           onClick={() =>
-                            props.onSelectDocument(
+                            navigateToDocument(
                               incoming.source_model,
                               incoming.source_filename
                             )
@@ -1654,6 +1744,67 @@ export function DocumentEditorView(props: DocumentEditorViewProps) {
           </div>
         </Show>
       </div>
+
+      {/* Unsaved Changes Navigation Guard Modal */}
+      <Show when={pendingNavigation()}>
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-changes-dialog-title"
+            class="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4"
+          >
+            <div class="flex items-center gap-2 text-amber-400">
+              <AlertTriangle class="h-5 w-5 shrink-0" />
+              <h3
+                id="unsaved-changes-dialog-title"
+                class="text-base font-semibold text-slate-100"
+              >
+                Unsaved Changes
+              </h3>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              You have unsaved changes in{" "}
+              <strong>
+                {String(
+                  formData().title ||
+                    activeDoc()?.title ||
+                    activeDoc()?.filename ||
+                    "this document"
+                )}
+              </strong>
+              . What would you like to do before leaving?
+            </p>
+            <div class="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={saving()}
+                onClick={() => setPendingNavigation(null)}
+                class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving()}
+                onClick={handleConfirmDiscardAndNavigate}
+                class="rounded-lg border border-amber-500/40 bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-900/50 disabled:opacity-50"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                disabled={saving()}
+                onClick={handleConfirmSaveAndNavigate}
+                class="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                <Save class="h-3.5 w-3.5" />
+                {saving() ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
 
       {/* Referential Integrity Delete Blocked Modal */}
       <Show when={deleteBlockedRefs()}>

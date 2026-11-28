@@ -51,6 +51,15 @@ export default function App() {
   const [externalSyncNotice, setExternalSyncNotice] = createSignal(false);
   const [loadingError, setLoadingError] = createSignal<string | null>(null);
 
+  let documentNavigationGuard: ((proceed: () => void) => void) | null = null;
+  const guardDocumentNavigation = (proceed: () => void) => {
+    if (documentNavigationGuard) {
+      documentNavigationGuard(proceed);
+    } else {
+      proceed();
+    }
+  };
+
   const activeTable = createMemo<TableInfo | null>(() => {
     const snap = snapshot();
     if (!snap || snap.tables.length === 0) return null;
@@ -177,8 +186,12 @@ export default function App() {
                 <select
                   value={snapshot()?.root_path || ""}
                   onChange={(e) => {
-                    if (e.currentTarget.value) {
-                      loadProjectByPath(e.currentTarget.value);
+                    const nextPath = e.currentTarget.value;
+                    if (nextPath && nextPath !== snapshot()?.root_path) {
+                      e.currentTarget.value = snapshot()?.root_path || "";
+                      guardDocumentNavigation(() =>
+                        loadProjectByPath(nextPath)
+                      );
                     }
                   }}
                   class="max-w-xs truncate rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
@@ -196,7 +209,9 @@ export default function App() {
               </Show>
 
               <button
-                onClick={handleBrowseProjectDirectory}
+                onClick={() =>
+                  guardDocumentNavigation(() => handleBrowseProjectDirectory())
+                }
                 class="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100"
                 title="Open or Initialize a Project Folder"
               >
@@ -206,10 +221,14 @@ export default function App() {
 
               <Show when={snapshot()}>
                 <button
-                  onClick={async () => {
-                    const snap = await api.reloadProject(snapshot()!.root_path);
-                    applySnapshot(snap);
-                  }}
+                  onClick={() =>
+                    guardDocumentNavigation(async () => {
+                      const snap = await api.reloadProject(
+                        snapshot()!.root_path
+                      );
+                      applySnapshot(snap);
+                    })
+                  }
                   class="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                   title="Reload Project from Disk"
                 >
@@ -239,7 +258,11 @@ export default function App() {
                 Data Entry
               </button>
               <button
-                onClick={() => setActiveMode("schema")}
+                onClick={() => {
+                  if (activeMode() !== "schema") {
+                    guardDocumentNavigation(() => setActiveMode("schema"));
+                  }
+                }}
                 class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "schema"
                     ? "bg-indigo-600 text-white shadow"
                     : "text-slate-400 hover:text-slate-200"
@@ -249,7 +272,11 @@ export default function App() {
                 Schema Editor
               </button>
               <button
-                onClick={() => setActiveMode("graph")}
+                onClick={() => {
+                  if (activeMode() !== "graph") {
+                    guardDocumentNavigation(() => setActiveMode("graph"));
+                  }
+                }}
                 class={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${activeMode() === "graph"
                     ? "bg-indigo-600 text-white shadow"
                     : "text-slate-400 hover:text-slate-200"
@@ -348,13 +375,21 @@ export default function App() {
                     return (
                       <button
                         onClick={() => {
-                          if (activeMode() === "graph") {
-                            setActiveMode("data");
+                          if (
+                            activeMode() === "data" &&
+                            activeTable()?.name === tbl.name
+                          ) {
+                            return;
                           }
-                          setSelectedTableName(tbl.name);
-                          setSelectedFilename(
-                            tbl.documents[0]?.filename || null
-                          );
+                          guardDocumentNavigation(() => {
+                            if (activeMode() === "graph") {
+                              setActiveMode("data");
+                            }
+                            setSelectedTableName(tbl.name);
+                            setSelectedFilename(
+                              tbl.documents[0]?.filename || null
+                            );
+                          });
                         }}
                         class={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${isSelected()
                             ? "bg-indigo-600 text-white font-semibold shadow-sm"
@@ -539,6 +574,9 @@ export default function App() {
                     onExitRemediationQueue={() =>
                       setRemediationQueueActive(false)
                     }
+                    onRegisterNavigationGuard={(guard) => {
+                      documentNavigationGuard = guard;
+                    }}
                   />
                 </Show>
               </Show>
@@ -569,15 +607,26 @@ export default function App() {
               applySnapshot(snap, model);
             }}
             onStartRemediationQueue={(model, firstFilename) => {
-              setSelectedTableName(model);
-              setSelectedFilename(firstFilename);
-              setActiveMode("data");
-              setRemediationQueueActive(true);
+              guardDocumentNavigation(() => {
+                setSelectedTableName(model);
+                setSelectedFilename(firstFilename);
+                setActiveMode("data");
+                setRemediationQueueActive(true);
+              });
             }}
             onJumpToDocument={(model, filename) => {
-              setSelectedTableName(model);
-              setSelectedFilename(filename);
-              setActiveMode("data");
+              if (
+                activeMode() === "data" &&
+                activeTable()?.name === model &&
+                selectedFilename() === filename
+              ) {
+                return;
+              }
+              guardDocumentNavigation(() => {
+                setSelectedTableName(model);
+                setSelectedFilename(filename);
+                setActiveMode("data");
+              });
             }}
             onResolveDanglingRef={async (
               model,

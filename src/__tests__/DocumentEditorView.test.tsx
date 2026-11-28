@@ -374,5 +374,92 @@ describe("DocumentEditorView (Mode 2: Data Entry, Browsing & Relationships)", ()
       Array.from(linkSelect.options).map((o) => o.value)
     ).toContain("22222222-2222-4222-8222-222222222222");
   });
+
+  it("prompts to Save, Discard, or Cancel when navigating away from a dirty document", async () => {
+    const onSelectDocument = vi.fn();
+    const onSaveDocument = vi.fn(async () => "schema-editor.md");
+    const guardRef: { current: ((proceed: () => void) => void) | null } = {
+      current: null,
+    };
+
+    render(() => (
+      <DocumentEditorView
+        projectRoot="/project"
+        table={mockFeaturesTable}
+        allTables={[mockFeaturesTable, mockRequirementsTable]}
+        selectedFilename="schema-editor.md"
+        onSelectDocument={onSelectDocument}
+        onSaveDocument={onSaveDocument}
+        onDeleteDocument={vi.fn(async () => {})}
+        onAdoptDocument={vi.fn(async () => {})}
+        onBatchUpdateProperty={vi.fn(async () => {})}
+        remediationQueueActive={false}
+        onExitRemediationQueue={vi.fn()}
+        onRegisterNavigationGuard={(g) => {
+          guardRef.current = g;
+        }}
+      />
+    ));
+
+    // Navigating while clean does NOT prompt
+    await fireEvent.click(screen.getByText("Markdown Rendering"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onSelectDocument).toHaveBeenCalledWith(
+      "features",
+      "markdown-rendering.md"
+    );
+    onSelectDocument.mockClear();
+
+    // Make the document dirty
+    const titleInput = screen.getByDisplayValue("Schema Editor");
+    await fireEvent.input(titleInput, {
+      target: { value: "Edited Schema Editor" },
+    });
+
+    // 1. Cancel stays on the current document with edits intact
+    await fireEvent.click(screen.getByText("Markdown Rendering"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onSelectDocument).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onSelectDocument).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("Edited Schema Editor")).toBeInTheDocument();
+
+    // 2. Save persists changes to disk and then proceeds with navigation
+    await fireEvent.click(screen.getByText("Markdown Rendering"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    await waitFor(() => {
+      expect(onSaveDocument).toHaveBeenCalledWith(
+        "features",
+        "schema-editor.md",
+        expect.objectContaining({ title: "Edited Schema Editor" })
+      );
+      expect(onSelectDocument).toHaveBeenCalledWith(
+        "features",
+        "markdown-rendering.md"
+      );
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    onSelectDocument.mockClear();
+    onSaveDocument.mockClear();
+
+    // 3. External/app-level navigation guard + Discard reverts changes and proceeds without saving
+    await fireEvent.input(screen.getByDisplayValue("Edited Schema Editor"), {
+      target: { value: "Another Unsaved Edit" },
+    });
+    const externalProceed = vi.fn();
+    guardRef.current?.(externalProceed);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(externalProceed).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole("button", { name: /^Discard$/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onSaveDocument).not.toHaveBeenCalled();
+    expect(externalProceed).toHaveBeenCalledTimes(1);
+    expect(screen.getByDisplayValue("Schema Editor")).toBeInTheDocument();
+  });
 });
 
