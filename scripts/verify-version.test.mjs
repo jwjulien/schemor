@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import { verifyVersions } from "./verify-version.mjs";
+import { updateCargoTomlVersion } from "./release-bump.mjs";
 
 function makeTempProject(pkgVer, tauriVer, cargoVer) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schemor-ver-"));
@@ -53,5 +54,16 @@ describe("verify-version script", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("updates Cargo.toml package version idempotently for same-version tags and CRLF files", () => {
+    const crlfToml =
+      '[package]\r\nname = "schemor"\r\nversion = "0.1.0"\r\n\r\n[dependencies]\r\nserde = "1"\r\n';
+    // Re-tagging same version (e.g., initial 0.1.0 release) must not throw
+    expect(updateCargoTomlVersion(crlfToml, "0.1.0")).toBe(crlfToml);
+    // Bumping to a new version updates only [package].version
+    expect(updateCargoTomlVersion(crlfToml, "0.2.0")).toContain(
+      'version = "0.2.0"'
+    );
   });
 });

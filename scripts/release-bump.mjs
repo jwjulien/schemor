@@ -16,31 +16,20 @@ function run(cmd, args, options = {}) {
   });
 }
 
-function runNpm(args) {
-  if (process.env.npm_execpath) {
-    return run(process.execPath, [process.env.npm_execpath, ...args], {
-      stdio: "inherit",
-    });
-  }
-  return run("npm", args, {
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
-}
-
-function updateCargoTomlVersion(content, nextVersion) {
-  const pkgSectionMatch = content.match(/(\[package\][\s\S]*?)(?=\n\[|$)/);
+export function updateCargoTomlVersion(content, nextVersion) {
+  const pkgSectionMatch = content.match(/(\[package\][\s\S]*?)(?=\r?\n\[|$)/);
   if (!pkgSectionMatch) {
     throw new Error("Could not locate [package] section in src-tauri/Cargo.toml");
   }
   const originalSection = pkgSectionMatch[1];
+  const versionLineRegex = /^(\s*version\s*=\s*)"([^"]+)"/m;
+  if (!versionLineRegex.test(originalSection)) {
+    throw new Error("Could not find version in [package] of src-tauri/Cargo.toml");
+  }
   const updatedSection = originalSection.replace(
-    /^(\s*version\s*=\s*)"[^"]+"/m,
+    versionLineRegex,
     `$1"${nextVersion}"`
   );
-  if (updatedSection === originalSection) {
-    throw new Error("Could not update version in src-tauri/Cargo.toml");
-  }
   return content.replace(originalSection, updatedSection);
 }
 
@@ -84,45 +73,67 @@ function main() {
     }
   }
 
-  // 1. Update package.json
+  // 1. Update package.json (only if version changed)
   const pkgPath = path.join(rootDir, "package.json");
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-  pkg.version = nextVersion;
-  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+  if (pkg.version !== nextVersion) {
+    pkg.version = nextVersion;
+    fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+  }
 
-  // 2. Update src-tauri/tauri.conf.json
+  // 2. Update package-lock.json root version directly (avoids npm 11 --package-lock-only optional-dep pruning bug)
+  const pkgLockPath = path.join(rootDir, "package-lock.json");
+  if (fs.existsSync(pkgLockPath)) {
+    const pkgLock = JSON.parse(fs.readFileSync(pkgLockPath, "utf8"));
+    let lockChanged = false;
+    if (pkgLock.version !== nextVersion) {
+      pkgLock.version = nextVersion;
+      lockChanged = true;
+    }
+    if (pkgLock.packages?.[""] && pkgLock.packages[""].version !== nextVersion) {
+      pkgLock.packages[""].version = nextVersion;
+      lockChanged = true;
+    }
+    if (lockChanged) {
+      fs.writeFileSync(
+        pkgLockPath,
+        JSON.stringify(pkgLock, null, 2) + "\n",
+        "utf8"
+      );
+    }
+  }
+
+  // 3. Update src-tauri/tauri.conf.json (only if version changed)
   const tauriConfPath = path.join(rootDir, "src-tauri", "tauri.conf.json");
   const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, "utf8"));
-  tauriConf.version = nextVersion;
-  fs.writeFileSync(
-    tauriConfPath,
-    JSON.stringify(tauriConf, null, 2) + "\n",
-    "utf8"
-  );
+  if (tauriConf.version !== nextVersion) {
+    tauriConf.version = nextVersion;
+    fs.writeFileSync(
+      tauriConfPath,
+      JSON.stringify(tauriConf, null, 2) + "\n",
+      "utf8"
+    );
+  }
 
-  // 3. Update src-tauri/Cargo.toml
+  // 4. Update src-tauri/Cargo.toml & src-tauri/Cargo.lock (only if version changed)
   const cargoTomlPath = path.join(rootDir, "src-tauri", "Cargo.toml");
   const cargoToml = fs.readFileSync(cargoTomlPath, "utf8");
-  fs.writeFileSync(
-    cargoTomlPath,
-    updateCargoTomlVersion(cargoToml, nextVersion),
-    "utf8"
-  );
-
-  // 4. Refresh lockfiles
-  runNpm(["install", "--package-lock-only", "--ignore-scripts"]);
-  run(
-    "cargo",
-    [
-      "update",
-      "-p",
-      "schemor",
-      "--offline",
-      "--manifest-path",
-      "src-tauri/Cargo.toml",
-    ],
-    { stdio: "inherit" }
-  );
+  const updatedCargoToml = updateCargoTomlVersion(cargoToml, nextVersion);
+  if (updatedCargoToml !== cargoToml) {
+    fs.writeFileSync(cargoTomlPath, updatedCargoToml, "utf8");
+    run(
+      "cargo",
+      [
+        "update",
+        "-p",
+        "schemor",
+        "--offline",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+      ],
+      { stdio: "inherit" }
+    );
+  }
 
   console.log(`Version files and lockfiles synchronized to ${nextVersion}.`);
 
@@ -155,4 +166,10 @@ function main() {
   console.log("  git push origin main --follow-tags\n");
 }
 
-main();
+const isMain =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  main();
+}

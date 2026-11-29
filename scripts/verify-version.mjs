@@ -10,7 +10,7 @@ export const SEMVER_REGEX =
 
 export function readCargoPackageVersion(cargoTomlContent) {
   const pkgSection = cargoTomlContent.match(
-    /\[package\][\s\S]*?(?=\n\[|$)/
+    /\[package\][\s\S]*?(?=\r?\n\[|$)/
   );
   if (!pkgSection) {
     throw new Error("Could not find [package] section in src-tauri/Cargo.toml");
